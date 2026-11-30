@@ -260,6 +260,8 @@ final class OAuthServerTest extends TestCase
         self::assertSame('page', $outcome['type']);
         self::assertStringContainsString('Connect Claude to Bit Demo?', $outcome['html']);
         self::assertStringContainsString('not verified', $outcome['html']);
+        self::assertStringContainsString('class="logos"', $outcome['html']);
+        self::assertStringContainsString('class="initial">B<', $outcome['html'], 'no plugin icon given: its initial');
         self::assertStringContainsString('value="write" checked', $outcome['html']);
         self::assertStringNotContainsString('value="destructive"', $outcome['html'], 'levels above the site setting are not offered');
         self::assertStringContainsString('name="personal_data"', $outcome['html']);

@@ -20,6 +20,18 @@ function setup(props: Partial<React.ComponentProps<typeof ConnectAppGuide>> = {}
 
 const snippet = (container: HTMLElement) => container.querySelector('pre')?.textContent || ''
 
+/** The link a click followed: the one-click button clicks a throwaway anchor, caught here instead of navigating. */
+function followed(act: () => void): HTMLAnchorElement {
+  const spy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  try {
+    act()
+    expect(spy).toHaveBeenCalledTimes(1)
+    return spy.mock.contexts[0] as HTMLAnchorElement
+  } finally {
+    spy.mockRestore()
+  }
+}
+
 describe('ConnectAppGuide', () => {
   it('shows a tile per app and filters them', async () => {
     setup()
@@ -35,19 +47,20 @@ describe('ConnectAppGuide', () => {
   it('Claude.ai opens the connector dialog with the server name and encoded endpoint', async () => {
     setup()
     fireEvent.click(await screen.findByRole('button', { name: /Claude\.ai/ }))
-    const link = screen.getByRole('link', { name: 'Connect to Claude' })
-    expect(link.getAttribute('href')).toContain(`connectorUrl=${encodeURIComponent(server.endpoint)}`)
-    expect(link.getAttribute('href')).toContain(`connectorName=${encodeURIComponent('Demo Server')}`)
-    expect(link).toHaveAttribute('target', '_blank')
+    const link = followed(() => fireEvent.click(screen.getByRole('button', { name: 'Connect to Claude' })))
+    expect(link.href).toContain(`connectorUrl=${encodeURIComponent(server.endpoint)}`)
+    expect(link.href).toContain(`connectorName=${encodeURIComponent('Demo Server')}`)
+    expect(link.target).toBe('_blank')
+    expect(link.rel).toContain('noreferrer')
     expect(screen.getByText('Add site').closest('li')).toHaveAttribute('aria-current', 'step')
   })
 
   it('Cursor shows its config snippet with the endpoint under the server slug', async () => {
     const { container } = setup()
     fireEvent.click(await screen.findByRole('button', { name: /Cursor/ }))
-    const link = screen.getByRole('link', { name: 'Add to Cursor' })
-    expect(link.getAttribute('href')).toMatch(/^cursor:\/\/anysphere\.cursor-deeplink\/mcp\/install\?name=demo&config=/)
-    expect(link).not.toHaveAttribute('target')
+    const link = followed(() => fireEvent.click(screen.getByRole('button', { name: 'Add to Cursor' })))
+    expect(link.href).toMatch(/^cursor:\/\/anysphere\.cursor-deeplink\/mcp\/install\?name=demo&config=/)
+    expect(link.target).toBe('')
     expect(JSON.parse(snippet(container))).toEqual({ mcpServers: { demo: { url: server.endpoint } } })
   })
 

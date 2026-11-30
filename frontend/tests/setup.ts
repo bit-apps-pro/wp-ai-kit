@@ -8,3 +8,6 @@ if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.sho
     this.dispatchEvent(new Event('close'))
   }
 }
+
+// Screens keep "Show advanced settings" in localStorage: every test starts from a clean browser.
+afterEach(() => { window.localStorage.clear() })

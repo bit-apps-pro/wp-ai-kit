@@ -37,7 +37,7 @@ final class AiSettings
         'model'    => '',
         // openai_compatible only: the API base, up to (not including) /chat/completions.
         'base_url'            => '',
-        'access_level'        => Scopes::READ,
+        'access_level'        => Scopes::WRITE,
         'disabled_tools'      => [],
         'confirm_destructive' => true,
         'allow_personal_data' => false,
@@ -226,7 +226,8 @@ final class AiSettings
                 return \in_array($value, self::PROVIDERS, true) ? $value : $default;
 
             case 'access_level':
-                return \in_array($value, Scopes::levels(), true) ? $value : $default;
+                // An unknown level gets the narrowest, not the default.
+                return \in_array($value, Scopes::levels(), true) ? $value : Scopes::READ;
 
             case 'base_url':
                 // An unusable URL keeps the saved one; the REST save refuses it first with the reason.

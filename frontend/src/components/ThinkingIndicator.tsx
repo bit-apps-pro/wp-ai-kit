@@ -6,6 +6,10 @@ export interface ThinkingIndicatorProps {
   label?: string
   /** Replace the default stages: seconds since start → text. */
   stages?: [number, string][]
+  /** One fixed text instead of the stages (a tool's name while it runs). */
+  status?: string
+  /** A line inside a reply bubble that is still growing, instead of a bubble of its own. */
+  inline?: boolean
 }
 
 function clock(seconds: number): string {
@@ -17,7 +21,7 @@ function clock(seconds: number): string {
  * turn takes longer, and the elapsed time once it passes a few seconds, so a long
  * turn reads as work in progress rather than a stuck request.
  */
-export default function ThinkingIndicator({ label, stages }: ThinkingIndicatorProps) {
+export default function ThinkingIndicator({ label, stages, status, inline = false }: ThinkingIndicatorProps) {
   const { __ } = useI18n()
   const [seconds, setSeconds] = useState(0)
 
@@ -37,9 +41,10 @@ export default function ThinkingIndicator({ label, stages }: ThinkingIndicatorPr
   let text = steps[0][1]
   steps.forEach(([from, stage]) => { if (seconds >= from) text = stage })
   if (label && seconds < 3) text = label
+  if (status) text = status
 
   return (
-    <div className="aikit aikit-thinking" role="status" aria-live="polite">
+    <div className={['aikit', 'aikit-thinking', inline ? 'aikit-thinking--inline' : ''].join(' ').trim()} role="status" aria-live="polite">
       <span className="aikit-thinking__dots" aria-hidden="true">
         <span /><span /><span />
       </span>

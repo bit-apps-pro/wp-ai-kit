@@ -17,7 +17,7 @@ final class McpSettings
 {
     public const DEFAULTS = [
         'enabled'                  => false,
-        'access_level'             => Scopes::READ,
+        'access_level'             => Scopes::WRITE,
         'disabled_tools'           => [],
         'confirm_destructive'      => true,
         'allow_personal_data'      => false,
@@ -90,7 +90,8 @@ final class McpSettings
     private function clean(string $key, $value, $default, array $knownTools)
     {
         if ('access_level' === $key) {
-            return \is_string($value) && \in_array($value, Scopes::levels(), true) ? $value : $default;
+            // An unknown level gets the narrowest, not the default.
+            return \is_string($value) && \in_array($value, Scopes::levels(), true) ? $value : Scopes::READ;
         }
 
         if ('disabled_tools' === $key) {

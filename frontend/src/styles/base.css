@@ -25,6 +25,19 @@
   box-shadow: var(--aikit-focus);
 }
 
+/*
+ * Links ring with an outline, not the shadow above: hosts reset `a:focus` shadows with selectors no class can
+ * outrank (Bit Form: `#btcd-app a:focus { box-shadow: none }`), so a focused link showed nothing. `.aikit` in
+ * the selector (not `:where`) beats the WordPress admin's `a:focus { outline: 2px solid transparent }`.
+ */
+.aikit a:focus-visible,
+a.aikit:focus-visible {
+  outline: 2px solid var(--aikit-accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+  box-shadow: none;
+}
+
 code:where(.aikit, .aikit *) {
   font-family: var(--aikit-font-mono);
   font-size: 0.92em;
@@ -203,6 +216,10 @@ a:where(.aikit, .aikit *) {
 .aikit-row__title:where(.aikit, .aikit *) { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
 .aikit-row__title:where(.aikit, .aikit *) > h3 { margin: 0; }
 .aikit-row__note:where(.aikit, .aikit *) { color: var(--aikit-fg-muted); }
+.aikit-advanced-toggle:where(.aikit, .aikit *) { display: flex; justify-content: center; margin: 4px 0 16px; }
+.aikit-advanced-toggle:where(.aikit, .aikit *) .aikit-btn { gap: 4px; color: var(--aikit-accent); font-size: var(--aikit-fs-lead); font-weight: 500; }
+.aikit-advanced-toggle:where(.aikit, .aikit *) svg { transition: transform 0.2s; }
+.aikit-advanced-toggle__chevron--open:where(.aikit, .aikit *) { transform: rotate(180deg); }
 .aikit-help-tip:where(.aikit, .aikit *) { display: inline-flex; flex: 0 0 auto; vertical-align: middle; }
 h3 > .aikit-help-tip:where(.aikit, .aikit *) { margin-left: 4px; }
 .aikit-help-text:where(.aikit, .aikit *) { display: block; margin-top: 2px; color: var(--aikit-fg-muted); }
@@ -290,7 +307,7 @@ h3 > .aikit-help-tip:where(.aikit, .aikit *) { margin-left: 4px; }
 
 .aikit-card:where(.aikit, .aikit *) { border: 1px solid var(--aikit-border); border-radius: var(--aikit-radius); background: var(--aikit-bg); }
 .aikit-card__head:where(.aikit, .aikit *) { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--aikit-border); }
-.aikit-card__head:where(.aikit, .aikit *) h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.aikit-card__head:where(.aikit, .aikit *) h3 { margin: 0; font-size: var(--aikit-fs-heading); font-weight: 600; }
 .aikit-card__head:where(.aikit, .aikit *) small { display: block; margin-top: 2px; color: var(--aikit-fg-muted); }
 .aikit-card__body:where(.aikit, .aikit *) { padding: 16px 18px; }
 .aikit-row:where(.aikit, .aikit *) { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; }

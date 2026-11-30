@@ -10,6 +10,12 @@
   --aikit-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --aikit-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --aikit-font-size: 13px;
+  /* Settings screens' type scale: page title, card headings, setting labels, help and lead text. */
+  --aikit-fs-title: 20px;
+  --aikit-fs-heading: 14px;
+  --aikit-fs-label: 13px;
+  --aikit-fs-help: 12px;
+  --aikit-fs-lead: 13px;
   --aikit-line: 1.5;
 
   --aikit-bg: #ffffff;

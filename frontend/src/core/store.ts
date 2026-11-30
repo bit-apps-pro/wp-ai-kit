@@ -63,6 +63,11 @@ export interface AssistantSlice {
 export interface LiveTurn {
   text: string
   tools: ToolUse[]
+  /**
+   * What the turn is doing now, so the chat can say more is coming: waiting on the
+   * model (`thinking`), text arriving (`writing`) or a tool running (`tool`).
+   */
+  activity?: 'thinking' | 'writing' | 'tool'
 }
 
 export interface ConversationsSlice {
@@ -291,7 +296,7 @@ export class AiKitStore {
 
   /** Send through the stream, showing the reply as it comes; the live turn ends with the request. */
   private async streamTurn(payload: Record<string, unknown>, action: 'chat' | 'decide' = 'chat'): Promise<ChatView> {
-    this.patchAssistant({ live: { text: '', tools: [] } })
+    this.patchAssistant({ live: { text: '', tools: [], activity: 'thinking' } })
     try {
       return await (this.transport.stream as NonNullable<Transport['stream']>)(payload, { onEvent: event => this.onStreamEvent(event), action })
     } finally {
@@ -303,10 +308,11 @@ export class AiKitStore {
     const live = this.state.assistant.live
     if (!live) return
     if (event.type === 'text') {
-      this.patchAssistant({ live: { ...live, text: live.text + event.delta } })
+      this.patchAssistant({ live: { ...live, text: live.text + event.delta, activity: 'writing' } })
     } else if (event.type === 'step') {
       // A new model step after some text starts a new paragraph.
-      if (event.turn > 0 && live.text && !live.text.endsWith('\n\n')) this.patchAssistant({ live: { ...live, text: `${live.text}\n\n` } })
+      const text = event.turn > 0 && live.text && !live.text.endsWith('\n\n') ? `${live.text}\n\n` : live.text
+      this.patchAssistant({ live: { ...live, text, activity: 'thinking' } })
     } else if (event.type === 'tool') {
       const tool: ToolUse = {
         name: event.name,
@@ -318,7 +324,8 @@ export class AiKitStore {
       }
       const index = live.tools.findIndex(item => item.id === event.id)
       const tools = index === -1 ? [...live.tools, tool] : live.tools.map((item, i) => (i === index ? tool : item))
-      this.patchAssistant({ live: { ...live, tools } })
+      // A finished tool hands back to the model, which answers or calls the next one.
+      this.patchAssistant({ live: { ...live, tools, activity: tools.some(item => item.running) ? 'tool' : 'thinking' } })
     }
   }
 

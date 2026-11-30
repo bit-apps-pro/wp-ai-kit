@@ -25,6 +25,9 @@ function setup(options: MockOptions = {}, props: Partial<React.ComponentProps<ty
 const calls = (mock: ReturnType<typeof createMockTransport>, action: string) => mock.calls.filter(call => call.action === action)
 
 describe('McpSettings', () => {
+  // These cover every setting: open with the advanced settings shown.
+  beforeEach(() => { window.localStorage.setItem('aikit:bit-demo:advanced:mcp', '1') })
+
   it('shows the intro, the status and the endpoint on the overview', async () => {
     setup()
     expect(screen.getByRole('heading', { name: 'MCP Server' })).toBeInTheDocument()
@@ -32,9 +35,9 @@ describe('McpSettings', () => {
     expect(screen.getByRole('link', { name: 'Documentation' })).toHaveAttribute('href', 'https://example.test/docs')
     expect(screen.getByText(/work with Demo Server through the Model Context Protocol/)).toBeInTheDocument()
     expect(screen.getAllByText('https://example.test/wp-json/bit-demo/v1/mcp').length).toBeGreaterThan(0)
-    expect(screen.getByRole('heading', { name: 'Connect your AI app' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Diagnostics' })).toBeInTheDocument()
-    expect(screen.getByText('1 of 3 checks need a look.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /^Connect your AI app/ })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Server URL' })).toBeInTheDocument()
+    expect(screen.queryByText('Diagnostics')).not.toBeInTheDocument()
   })
 
   it('lists the tools; switching one marks the form dirty and Save sends it', async () => {
@@ -157,6 +160,84 @@ describe('McpSettings', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'Settings' }))
     expect(await screen.findByText('Personal data')).toBeInTheDocument()
+    expect(screen.queryByText('Activity log')).toBeNull()
+    expect(screen.queryByText('Advanced')).toBeNull()
+  })
+})
+
+describe('McpSettings short form', () => {
+  it('keeps the overview to the switch, the URL, the popular apps and recent calls', async () => {
+    setup()
+    await screen.findByText('MCP server on · 1 app connected')
+    expect(screen.getByRole('switch', { name: 'MCP server' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Server URL' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Claude\.ai/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Other MCP app/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Windsurf/ })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: /Show all apps/ }))
+    expect(screen.getByRole('button', { name: /Windsurf/ })).toBeInTheDocument()
+  })
+
+  it('finds an app that is not among the popular ones by search', async () => {
+    setup()
+    await screen.findByText('MCP server on · 1 app connected')
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Find an app' }), { target: { value: 'wind' } })
+    expect(screen.getByRole('button', { name: /Windsurf/ })).toBeInTheDocument()
+  })
+
+  it('shows recent activity with the advanced settings only, and neither while the server is off', async () => {
+    setup()
+    await screen.findByText('MCP server on · 1 app connected')
+    expect(screen.queryByRole('heading', { name: 'Recent activity' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: /Show advanced settings/ }))
+    expect(screen.getByRole('heading', { name: 'Recent activity' })).toBeInTheDocument()
+
+    // Off: the switch alone, as on the assistant's screen; the stored choice stays for later.
+    fireEvent.click(screen.getByRole('switch', { name: 'MCP server' }))
+    expect(screen.queryByRole('button', { name: /advanced settings/ })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Recent activity' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Server URL' })).toBeNull()
+    expect(window.localStorage.getItem('aikit:bit-demo:advanced:mcp')).toBe('1')
+  })
+
+  it('goes back to a finished step from the stepper', async () => {
+    setup()
+    await screen.findByText('MCP server on · 1 app connected')
+    fireEvent.click(screen.getByRole('button', { name: /Claude\.ai/ }))
+    expect(screen.queryByText('Which app do you want to connect?')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Choose app/ }))
+    expect(screen.getByText('Which app do you want to connect?')).toBeInTheDocument()
+  })
+
+  it('shows the connected apps only, and the rest with Show advanced settings', async () => {
+    setup({}, { defaultTab: 'connections' })
+    expect(await screen.findByText('Claude')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /Sign in with OAuth/ })).toBeNull()
+    expect(screen.queryByRole('heading', { name: /API keys/ })).toBeNull()
+    expect(screen.queryByRole('heading', { name: /Application Passwords/ })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: /Show advanced settings/ }))
+    expect(screen.getByRole('heading', { name: /Sign in with OAuth/ })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /API keys/ })).toBeInTheDocument()
+    expect(window.localStorage.getItem('aikit:bit-demo:advanced:mcp')).toBe('1')
+
+    fireEvent.click(screen.getByRole('button', { name: /Hide advanced settings/ }))
+    expect(screen.queryByRole('heading', { name: /API keys/ })).toBeNull()
+    expect(window.localStorage.getItem('aikit:bit-demo:advanced:mcp')).toBeNull()
+
+    // Tools hides nothing: no switch there.
+    fireEvent.click(screen.getByRole('tab', { name: 'Tools' }))
+    expect(screen.queryByRole('button', { name: /advanced settings/ })).toBeNull()
+  })
+
+  it('shows personal data only on Settings, with the same server switch as the overview', async () => {
+    setup({}, { defaultTab: 'settings' })
+    expect(await screen.findByText('Personal data')).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'MCP server' })).toBeInTheDocument()
+    expect(screen.queryByText('Let AI apps connect')).toBeNull()
+    expect(screen.queryByText('Safety')).toBeNull()
     expect(screen.queryByText('Activity log')).toBeNull()
     expect(screen.queryByText('Advanced')).toBeNull()
   })
