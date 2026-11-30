@@ -8,6 +8,10 @@ All notable changes to this package. The format follows
 
 ## [2.0.1] - 2026-11-30
 
+### Changed
+- Connect guide: "Pick the app you use" under "Connect your AI app" is replaced by an info tip on the heading that
+  explains the three steps; the chosen app's logo and name still show there once picked.
+
 ### Fixed
 - "Show advanced settings" is a quiet text button at the foot of the screen (on MCP, of each tab that hides
   something) that reads "Hide advanced settings" while open, instead of a switch in the header that looked like

@@ -3,6 +3,7 @@ import { useAiKit, useFeature, useI18n } from '../../core/context'
 import { useMcpState } from '../../core/hooks/useSettings'
 import type { ActivityPage, AuditEvent } from '../../core/types'
 import { useAdvancedSettings } from '../AdvancedSettings'
+import { HelpText, HelpTip } from '../SettingHelp'
 import { useSlots } from '../slots/useSlots'
 import { utcNow } from '../McpSettings/mcpUtils'
 import { clientById, clients as defaultClients, isPopularClient, mergeClients, type ClientDefinition, type ClientFlow, type ServerInfo } from './clients'
@@ -73,6 +74,7 @@ export default function ConnectAppGuide({ server, auth, clients: extraClients, l
   const visible = list.filter(item => (allShown || isPopularClient(item)) && item.name.toLowerCase().includes(query))
   const hidden = allShown ? 0 : list.length - visible.length
   const steps = [__('Choose app'), __('Add site'), __('Confirm')]
+  const help = __('Pick the AI app you use, add this site to it, then confirm the first call arrives. The app works as the WordPress user who approves it, with only the tools allowed on the Tools tab.')
 
   const guide = client && (
     <GuideStep client={client} server={server} mode={mode} oauthUnsaved={oauthUnsaved} serverOn={isOn} profileUrl={profileUrl} goToConnections={oauthShipped ? goToConnections : undefined} />
@@ -84,8 +86,8 @@ export default function ConnectAppGuide({ server, auth, clients: extraClients, l
       <section className="aikit aikit-card aikit-connect aikit-connect--tabs">
         <div className="aikit-card__head">
           <div>
-            <h3>{__('Connect your AI app')}</h3>
-            <small>{__('Pick the app you use')}</small>
+            <h3>{__('Connect your AI app')}<HelpTip label={__('Connect your AI app')} text={help} /></h3>
+            <HelpText text={help} />
           </div>
         </div>
         <div className="aikit-card__body">
@@ -114,11 +116,14 @@ export default function ConnectAppGuide({ server, auth, clients: extraClients, l
     <section className="aikit aikit-card aikit-connect">
       <div className="aikit-card__head aikit-connect__head">
         <div>
-          <h3>{__('Connect your AI app')}</h3>
-          <small className="aikit-connect__chosen">
-            {client && <client.Icon size={14} />}
-            {client ? client.name : __('Pick the app you use')}
-          </small>
+          <h3>{__('Connect your AI app')}<HelpTip label={__('Connect your AI app')} text={help} /></h3>
+          <HelpText text={help} />
+          {client && (
+            <small className="aikit-connect__chosen">
+              <client.Icon size={14} />
+              {client.name}
+            </small>
+          )}
         </div>
         <ol className="aikit-connect__stepper" aria-label={__('Steps')}>
           {steps.map((label, index) => {

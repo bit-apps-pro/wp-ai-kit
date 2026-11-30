@@ -35,7 +35,7 @@ describe('McpSettings', () => {
     expect(screen.getByRole('link', { name: 'Documentation' })).toHaveAttribute('href', 'https://example.test/docs')
     expect(screen.getByText(/work with Demo Server through the Model Context Protocol/)).toBeInTheDocument()
     expect(screen.getAllByText('https://example.test/wp-json/bit-demo/v1/mcp').length).toBeGreaterThan(0)
-    expect(screen.getByRole('heading', { name: 'Connect your AI app' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /^Connect your AI app/ })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Server URL' })).toBeInTheDocument()
     expect(screen.queryByText('Diagnostics')).not.toBeInTheDocument()
   })
