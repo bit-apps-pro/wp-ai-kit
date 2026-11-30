@@ -13,9 +13,9 @@ What to change in a plugin that adopts 2.0:
 - **The default access level is read and write** for the assistant and the MCP server (was read only). It applies
   to sites that never saved those settings. To keep read only as your plugin's default, save
   `access_level: 'read'` on activation, or tell your users in the release notes.
-- **The settings screens open in a short form** with a "Show advanced settings" switch, kept in localStorage per
-  screen. Pass `advancedToggle={false}` to `AssistantSettingsForm` / `McpSettings` for the 1.x screens. The switch
-  and the advanced settings show only while the assistant or the MCP server is on.
+- **The settings screens open in a short form** with a "Show advanced settings" button at the foot, kept in
+  localStorage per screen. Pass `advancedToggle={false}` to `AssistantSettingsForm` / `McpSettings` for the 1.x
+  screens. The button and the advanced settings show only while the assistant or the MCP server is on.
 - **Tests that query the settings screens** see the short form first: set
   `localStorage['aikit:<slug>:advanced:<assistant|mcp>'] = '1'` or render with `advancedToggle={false}`.
 - **Activity:** the filter chips moved into the card header; a host stylesheet that targeted

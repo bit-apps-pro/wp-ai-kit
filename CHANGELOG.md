@@ -6,6 +6,17 @@ All notable changes to this package. The format follows
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-11-30
+
+### Fixed
+- "Show advanced settings" is a quiet text button at the foot of the screen (on MCP, of each tab that hides
+  something) that reads "Hide advanced settings" while open, instead of a switch in the header that looked like
+  one more setting. Tools and Activity, which hide nothing, no longer offer it.
+- Activity: the Filters panel's Clear all and Done stay side by side instead of stacking.
+- Connect guide: the chosen app's logo and name line up (a host's `.aikit-card__head small { display: block }`
+  misaligned them), and the one-click button keeps a light label with a focus ring when
+  focused or visited; the WordPress admin's `a:focus` colour made it dark on dark.
+
 ## [2.0.0] - 2026-11-30
 
 Major: two exports are removed and the default access level changes. See `UPGRADING.md`.
