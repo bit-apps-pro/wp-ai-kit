@@ -6,6 +6,51 @@ All notable changes to this package. The format follows
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-11-30
+
+Major: two exports are removed and the default access level changes. See `UPGRADING.md`.
+
+### Added
+- Settings screens open in a short form for people new to AI, with a "Show advanced settings" switch in the header;
+  the choice is kept per screen in the browser (`aikit:<slug>:advanced:<screen>` in localStorage). `AssistantSettingsForm`
+  and `McpSettings` take `advancedToggle` (default true; false shows every setting, as before). Exported:
+  `AdvancedSettingsProvider`, `AdvancedSettingsToggle`, `useAdvancedPreference`, `useAdvancedSettings`. Cards used
+  outside a screen show everything.
+  - AI assistant: the switch, then provider, model and API key. The engine choice, access level, privacy and limits
+    and recent activity are advanced. The engine choice still shows when no engine works and there is no key to type.
+  - MCP: the overview shows the popular apps (`POPULAR_CLIENTS`, or `popular` on a client definition) with "Show all
+    apps"; a search covers every app. Connections shows the connected apps (and the OAuth switch while OAuth is off);
+    API keys and Application Passwords are advanced. Settings shows personal data; safety, the activity log and the
+    WordPress bridges are advanced.
+- The connect guide's finished steps are buttons back to them.
+- A streamed reply that is still coming says so at its foot ("Writing…", "Working on the next step…"), with the
+  time of the current wait; `LiveTurn.activity` tells the chat whether the model, a tool or the text is under way.
+  `ThinkingIndicator` takes `status` and `inline`.
+- The OAuth consent screen shows the plugin's logo (its first `icons` entry, or its initial) beside the app's.
+  The app's real logo shows only when the code goes back to that app: its own https site (claude.ai, chatgpt.com…),
+  its own URL scheme (`cursor://`, `vscode://`) or a matching published client; a loopback redirect or any other
+  address gets a neutral placeholder, because the app's name is self-chosen (`Mcp\OAuth\ClientLogos`).
+- Type-scale tokens for the settings screens: `--aikit-fs-title`, `--aikit-fs-heading`, `--aikit-fs-label`,
+  `--aikit-fs-help`, `--aikit-fs-lead` (defaults keep the current sizes).
+
+### Changed
+- The default access level of the assistant and the MCP server is read and write (was read only). Sites that saved
+  their settings keep their level; an unknown level still falls back to read only.
+- The MCP server's Server URL has its own card; recent activity shows only while the server is on. The Settings tab
+  draws the same "MCP server" switch as the overview (was "Let AI apps connect").
+- The assistant's recent activity shows only while the assistant is on.
+- Activity: the Filters button and the filters in use sit in the card header beside Clear log (the
+  `.aikit-activity__toolbar` row is gone). The card no longer clips the Filters panel over a short list.
+- "Show advanced settings" and the advanced settings show only while the assistant or the MCP server is on (in the
+  form, before saving); the stored choice comes back when it is switched on again. The MCP overview's recent
+  activity is an advanced setting.
+- Clearer help for "Offer the tools as WordPress abilities" and "Also list the tools on the MCP Adapter's default
+  server".
+
+### Removed
+- The MCP screen's Diagnostics card: `DiagnosticsList` and `useDiagnostics`. `McpState.requirements` stays (the
+  bridge switches read it). Breaking for a host that imported them; Bit Form did not.
+
 ## [1.4.0] - 2026-11-04
 
 ### Added
