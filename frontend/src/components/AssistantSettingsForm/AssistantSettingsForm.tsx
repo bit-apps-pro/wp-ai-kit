@@ -206,10 +206,9 @@ export default function AssistantSettingsForm({
                   </h2>
                   {state && <Badge tone={savedOn ? 'success' : 'neutral'}>{savedOn ? __('On') : __('Off')}</Badge>}
                 </div>
-                {(bootstrap.docsUrl || toggle) && (
+                {bootstrap.docsUrl && (
                   <span className="aikit-settings__links">
-                    {toggle}
-                    {bootstrap.docsUrl && <a href={bootstrap.docsUrl} target="_blank" rel="noreferrer">{__('Documentation')}</a>}
+                    <a href={bootstrap.docsUrl} target="_blank" rel="noreferrer">{__('Documentation')}</a>
                   </span>
                 )}
               </div>
@@ -218,7 +217,6 @@ export default function AssistantSettingsForm({
             </>
           )}
           {!showIntro && bar}
-          {!showIntro && toggle && <div className="aikit-settings__toolbar">{toggle}</div>}
 
           <div className="aikit-settings__body">
             {form.saveError && <p className="aikit-notice aikit-notice--danger" role="alert">{form.saveError}</p>}
@@ -309,6 +307,9 @@ export default function AssistantSettingsForm({
                 )}
 
                 {on && advanced && showRecentActivity && auditOn && <RecentActivity onViewAll={onViewAllActivity} />}
+
+                {/* The way to the rest, at the foot of what is shown. */}
+                {toggle}
               </>
             )}
           </div>

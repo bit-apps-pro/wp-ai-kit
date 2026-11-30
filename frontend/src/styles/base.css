@@ -203,8 +203,10 @@ a:where(.aikit, .aikit *) {
 .aikit-row__title:where(.aikit, .aikit *) { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
 .aikit-row__title:where(.aikit, .aikit *) > h3 { margin: 0; }
 .aikit-row__note:where(.aikit, .aikit *) { color: var(--aikit-fg-muted); }
-.aikit-advanced-toggle:where(.aikit, .aikit *) { display: inline-flex; align-items: center; gap: 8px; font-size: var(--aikit-fs-lead); color: var(--aikit-fg); white-space: nowrap; }
-.aikit-advanced-toggle:where(.aikit, .aikit *) label { cursor: pointer; }
+.aikit-advanced-toggle:where(.aikit, .aikit *) { display: flex; justify-content: center; margin: 4px 0 16px; }
+.aikit-advanced-toggle:where(.aikit, .aikit *) .aikit-btn { gap: 4px; color: var(--aikit-accent); font-size: var(--aikit-fs-lead); font-weight: 500; }
+.aikit-advanced-toggle:where(.aikit, .aikit *) svg { transition: transform 0.2s; }
+.aikit-advanced-toggle__chevron--open:where(.aikit, .aikit *) { transform: rotate(180deg); }
 .aikit-help-tip:where(.aikit, .aikit *) { display: inline-flex; flex: 0 0 auto; vertical-align: middle; }
 h3 > .aikit-help-tip:where(.aikit, .aikit *) { margin-left: 4px; }
 .aikit-help-text:where(.aikit, .aikit *) { display: block; margin-top: 2px; color: var(--aikit-fg-muted); }

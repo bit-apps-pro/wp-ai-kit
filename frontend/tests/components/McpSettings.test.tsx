@@ -191,12 +191,12 @@ describe('McpSettings short form', () => {
     await screen.findByText('MCP server on · 1 app connected')
     expect(screen.queryByRole('heading', { name: 'Recent activity' })).toBeNull()
 
-    fireEvent.click(screen.getByRole('switch', { name: 'Show advanced settings' }))
+    fireEvent.click(screen.getByRole('button', { name: /Show advanced settings/ }))
     expect(screen.getByRole('heading', { name: 'Recent activity' })).toBeInTheDocument()
 
     // Off: the switch alone, as on the assistant's screen; the stored choice stays for later.
     fireEvent.click(screen.getByRole('switch', { name: 'MCP server' }))
-    expect(screen.queryByRole('switch', { name: 'Show advanced settings' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /advanced settings/ })).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Recent activity' })).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Server URL' })).toBeNull()
     expect(window.localStorage.getItem('aikit:bit-demo:advanced:mcp')).toBe('1')
@@ -218,10 +218,18 @@ describe('McpSettings short form', () => {
     expect(screen.queryByRole('heading', { name: /API keys/ })).toBeNull()
     expect(screen.queryByRole('heading', { name: /Application Passwords/ })).toBeNull()
 
-    fireEvent.click(screen.getByRole('switch', { name: 'Show advanced settings' }))
+    fireEvent.click(screen.getByRole('button', { name: /Show advanced settings/ }))
     expect(screen.getByRole('heading', { name: /Sign in with OAuth/ })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: /API keys/ })).toBeInTheDocument()
     expect(window.localStorage.getItem('aikit:bit-demo:advanced:mcp')).toBe('1')
+
+    fireEvent.click(screen.getByRole('button', { name: /Hide advanced settings/ }))
+    expect(screen.queryByRole('heading', { name: /API keys/ })).toBeNull()
+    expect(window.localStorage.getItem('aikit:bit-demo:advanced:mcp')).toBeNull()
+
+    // Tools hides nothing: no switch there.
+    fireEvent.click(screen.getByRole('tab', { name: 'Tools' }))
+    expect(screen.queryByRole('button', { name: /advanced settings/ })).toBeNull()
   })
 
   it('shows personal data only on Settings, with the same server switch as the overview', async () => {

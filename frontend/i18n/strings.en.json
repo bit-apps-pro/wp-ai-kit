@@ -172,6 +172,7 @@
   "Give it the server name and paste the server URL below.",
   "Give it the server name, paste the server URL below and click Add.",
   "Give it the server name, paste the server URL below and leave the OAuth client fields empty.",
+  "Hide advanced settings",
   "Hide details",
   "How many times the assistant may call the AI model for one message (1–10).",
   "I added it",

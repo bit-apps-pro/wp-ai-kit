@@ -90,6 +90,8 @@ export default function McpSettings({ server, tabs: requestedTabs = ALL_TABS, ta
   const draftOn = !!draft?.enabled && !state?.forced_off?.mcp
   const toggleShown = advancedToggle && !!state && draftOn
   const advanced = advancedChoice && (draftOn || !advancedToggle)
+  // Only the tabs that hide something offer the switch (Tools and Activity show everything).
+  const hidesSomething = (id: McpTabId) => id === 'overview' || id === 'settings' || (id === 'connections' && oauthOn && (apiKeysOn || !!profileUrl))
   const connected = state?.oauth?.connections?.length || 0
   const statusText = serverOn
     ? (connected ? sprintf(connected === 1 ? __('MCP server on · %d app connected') : __('MCP server on · %d apps connected'), connected) : __('MCP server on'))
@@ -125,7 +127,6 @@ export default function McpSettings({ server, tabs: requestedTabs = ALL_TABS, ta
                   {state && <Badge tone={serverOn ? 'success' : 'neutral'}>{statusText}</Badge>}
                 </div>
                 <span className="aikit-mcp__links">
-                  {toggleShown && <AdvancedSettingsToggle checked={advanced} onChange={setAdvanced} />}
                   {docs && <a href={docs} target="_blank" rel="noreferrer">{__('Documentation')}</a>}
                   <a href="https://modelcontextprotocol.io/docs/getting-started/intro" target="_blank" rel="noreferrer">{__('What is MCP?')}</a>
                 </span>
@@ -134,10 +135,6 @@ export default function McpSettings({ server, tabs: requestedTabs = ALL_TABS, ta
                 {description ?? sprintf(__('Let AI apps such as Claude, ChatGPT, Cursor and VS Code work with %s through the Model Context Protocol (MCP). It stays off until you switch it on, and every app acts as a WordPress user you approve.'), server.name)}
               </p>
             </>
-          )}
-
-          {!showIntro && toggleShown && (
-            <div className="aikit-mcp__toolbar"><AdvancedSettingsToggle checked={advanced} onChange={setAdvanced} /></div>
           )}
 
           {renderSaveBar ? renderSaveBar(barProps) : form.dirty && (
@@ -209,6 +206,9 @@ export default function McpSettings({ server, tabs: requestedTabs = ALL_TABS, ta
                 )}
                 {active === 'activity' && <ActivityLog />}
                 {active === 'settings' && <McpSettingsForm />}
+
+                {/* The way to the rest, at the foot of the tab. */}
+                {toggleShown && hidesSomething(active) && <AdvancedSettingsToggle checked={advanced} onChange={setAdvanced} />}
               </div>
             </McpFormProvider>
           )}
