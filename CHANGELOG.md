@@ -12,7 +12,9 @@ All notable changes to this package. The format follows
 - "Show advanced settings" is a quiet text button at the foot of the screen (on MCP, of each tab that hides
   something) that reads "Hide advanced settings" while open, instead of a switch in the header that looked like
   one more setting. Tools and Activity, which hide nothing, no longer offer it.
-- Activity: the Filters panel's Clear all and Done stay side by side instead of stacking.
+- Activity: the Filters panel's Clear all and Done stay side by side instead of stacking. The header keeps the
+  title and the Filters and Clear log buttons on one row; the filters in use and the match count take a second row
+  under them, so on a narrow screen the title no longer wraps and Clear log no longer drops below Filters.
 - Connect guide: the chosen app's logo and name line up (a host's `.aikit-card__head small { display: block }`
   misaligned them), and the one-click button keeps a light label with a focus ring when
   focused or visited; the WordPress admin's `a:focus` colour made it dark on dark.

@@ -170,8 +170,8 @@ function FullLog({ pageSize, withFilters, channel, resourceLabel, renderRow }: F
 
   return (
     <section className="aikit aikit-card aikit-activity">
-      <div className="aikit-card__head">
-        <div>
+      <div className="aikit-card__head aikit-activity__head">
+        <div className="aikit-activity__title">
           <h3>
             {__('Activity')}
             <span className="aikit-activity__count">{total}</span>
@@ -180,18 +180,7 @@ function FullLog({ pageSize, withFilters, channel, resourceLabel, renderRow }: F
           <HelpText text={__('Every tool call by the AI assistant and connected apps. Arguments and results are never stored.')} />
         </div>
         <span className="aikit-activity__head-actions">
-          {/* The filters in use sit beside the Filters button that sets them. */}
-          {withFilters && chips.map(item => (
-            <span key={item.key} className="aikit-activity__chip">
-              {item.label}
-              <Button variant="ghost" size="sm" icon={<Icon name="close" size={10} />} aria-label={sprintf(__('Remove filter %s'), item.label)} title={__('Remove')} onClick={item.remove} />
-            </span>
-          ))}
-          {withFilters && chips.length > 1 && <Button variant="ghost" size="sm" onClick={clearAll}>{__('Clear all')}</Button>}
-          {activity.loading && <Spinner />}
-          {withFilters && anyFilter && !activity.loading && (
-            <small className="aikit-activity__matches">{sprintf(total === 1 ? __('%d call matches') : __('%d calls match'), total)}</small>
-          )}
+          {activity.loading && !(withFilters && anyFilter) && <Spinner />}
           {withFilters && (
             <span className="aikit-activity__filters">
               <Button size="sm" variant={chips.length ? 'primary' : 'secondary'} icon={<Icon name="filter" />} aria-pressed={panel} onClick={() => setPanel(!panel)}>
@@ -215,6 +204,21 @@ function FullLog({ pageSize, withFilters, channel, resourceLabel, renderRow }: F
             <Button size="sm" icon={<Icon name="trash" />} aria-label={__('Clear log')} title={__('Clear log')} disabled={!total} onClick={() => setConfirmClear(true)} />
           )}
         </span>
+        {/* The filters in use: a second header row, under the title, only while some are set. */}
+        {withFilters && anyFilter && (
+          <div className="aikit-activity__chips">
+            {chips.map(item => (
+              <span key={item.key} className="aikit-activity__chip">
+                {item.label}
+                <Button variant="ghost" size="sm" icon={<Icon name="close" size={10} />} aria-label={sprintf(__('Remove filter %s'), item.label)} title={__('Remove')} onClick={item.remove} />
+              </span>
+            ))}
+            {chips.length > 1 && <Button variant="ghost" size="sm" onClick={clearAll}>{__('Clear all')}</Button>}
+            <span className="aikit-activity__matches">
+              {activity.loading ? <Spinner /> : sprintf(total === 1 ? __('%d call matches') : __('%d calls match'), total)}
+            </span>
+          </div>
+        )}
       </div>
 
       {activity.error && <p className="aikit-notice aikit-notice--danger aikit-activity__error">{activity.error}</p>}

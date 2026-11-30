@@ -198,8 +198,13 @@
 .aikit-activity__filter-count:where(.aikit, .aikit *) { min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--aikit-radius-pill); background: var(--aikit-accent-fg); color: var(--aikit-accent); font-size: 11px; line-height: 18px; text-align: center; }
 .aikit-activity__chip:where(.aikit, .aikit *) { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; border-radius: var(--aikit-radius-pill); background: var(--aikit-accent-soft); color: var(--aikit-accent); font-size: 12px; }
 .aikit-activity__chip:where(.aikit, .aikit *) .aikit-btn { width: 20px; height: 20px; color: inherit; }
-.aikit-activity__head-actions:where(.aikit, .aikit *) { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; min-width: 0; }
-.aikit-activity__matches:where(.aikit, .aikit *) { color: var(--aikit-fg-muted); white-space: nowrap; }
+/* Row one: the title and the two buttons, never wrapped apart. Row two: the filters in use, full width. */
+.aikit-activity__head:where(.aikit, .aikit *) { flex-wrap: wrap; align-items: center; row-gap: 10px; }
+.aikit-activity__title:where(.aikit, .aikit *) { min-width: 0; }
+.aikit-activity__title:where(.aikit, .aikit *) h3 { display: flex; align-items: center; white-space: nowrap; }
+.aikit-activity__head-actions:where(.aikit, .aikit *) { display: flex; align-items: center; gap: 8px; flex-shrink: 0; margin-left: auto; }
+.aikit-activity__chips:where(.aikit, .aikit *) { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; flex-basis: 100%; min-width: 0; }
+.aikit-activity__matches:where(.aikit, .aikit *) { display: inline-flex; align-items: center; margin-left: auto; font-size: 12px; color: var(--aikit-fg-muted); white-space: nowrap; }
 /* The Filters panel opens past a short list: the card must not clip it. The table keeps the rounded corners. */
 .aikit-activity.aikit-card:where(.aikit, .aikit *),
 .aikit-mcp:where(.aikit, .aikit *) .aikit-activity.aikit-card { overflow: visible; }
