@@ -43,7 +43,9 @@ final class McpSettingsTest extends TestCase
 
         self::assertTrue($state['settings']['enabled']);
         self::assertSame('https://example.test/wp-json/bit-demo/v1/mcp', $state['endpoint']);
-        self::assertSame(['list_a' => true, 'save_b' => false], array_column($state['tools'], 'enabled', 'name'));
+        // The default level is read and write, so the write tool is on.
+        self::assertSame(['list_a' => true, 'save_b' => true], array_column($state['tools'], 'enabled', 'name'));
+        self::assertSame('write', $state['settings']['access_level']);
         self::assertSame('pro', $state['tools'][1]['tier']);
         self::assertContains('abilities_api', array_column($state['requirements'], 'id'));
     }
