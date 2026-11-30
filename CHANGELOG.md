@@ -20,10 +20,12 @@ All notable changes to this package. The format follows
   title and the Filters and Clear log buttons on one row; the filters in use and the match count take a second row
   under them, so on a narrow screen the title no longer wraps and Clear log no longer drops below Filters.
 - Connect guide: the chosen app's logo and name line up (a host's `.aikit-card__head small { display: block }`
-  misaligned them). The one-click button keeps its light label and rounded corners when focused or visited (the
-  WordPress admin's `a:focus` made it dark on dark and squared it to 2px), and keyboard focus draws an outline
-  ring set off from the button: a box-shadow ring was removed by hosts' `a:focus` resets (Bit Form:
-  `#btcd-app a:focus { box-shadow: none }`).
+  misaligned them). The one-click action ("Connect to Claude", "Add to Cursor"…) is drawn by the host's Button
+  slot instead of a styled link, so it looks and focuses like the card's other buttons; it still opens a web
+  address in a new tab without a referrer and an app link in place. As a link it took the
+  WordPress admin's `a:focus` (dark text, 2px corners) and lost its focus ring to host resets.
+- Links in the kit's screens (Documentation, What is MCP?, …) show a keyboard focus ring: an outline, because
+  hosts reset `a:focus` shadows (Bit Form: `#btcd-app a:focus { box-shadow: none }`).
 
 ## [2.0.0] - 2026-11-30
 

@@ -197,6 +197,21 @@ interface GuideStepProps {
   goToConnections?: () => void
 }
 
+/**
+ * Open a one-click link as a link would: a web address in a new tab without a
+ * referrer; an app link (cursor://, vscode:) in this tab, where the app takes it
+ * and a new tab would be left empty.
+ */
+export function followLink(url: string): void {
+  const anchor = document.createElement('a')
+  anchor.href = url
+  if (/^https?:/i.test(url)) {
+    anchor.target = '_blank'
+    anchor.rel = 'noopener noreferrer'
+  }
+  anchor.click()
+}
+
 /** Step 2: the one-click link when the app has one, the manual steps, the URL and the snippet. */
 function GuideStep({ client, server, mode, oauthUnsaved, serverOn, profileUrl, goToConnections }: GuideStepProps) {
   const { __, sprintf } = useI18n()
@@ -249,14 +264,8 @@ function GuideStep({ client, server, mode, oauthUnsaved, serverOn, profileUrl, g
       )}
       {deepLink && (
         <div className="aikit-connect__one-click">
-          <a
-            className="aikit-connect__deep-link"
-            href={deepLink}
-            // App links (cursor://, vscode:) stay in this tab: the app takes them, and a new tab would be left empty.
-            {...(/^https?:/.test(deepLink) ? { target: '_blank', rel: 'noreferrer' } : {})}
-          >
-            {flow.deepLinkLabel}
-          </a>
+          {/* The host's button, so it looks and focuses like the card's other buttons. */}
+          <Button variant="primary" onClick={() => followLink(deepLink)}>{flow.deepLinkLabel}</Button>
           {flow.deepLinkHint && <small>{flow.deepLinkHint}</small>}
         </div>
       )}
