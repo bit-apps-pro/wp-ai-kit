@@ -85,7 +85,9 @@
 /* --- connect guide ----------------------------------------------------------- */
 
 .aikit-connect__head:where(.aikit, .aikit *) { flex-direction: column; align-items: flex-start; }
-.aikit-connect__chosen:where(.aikit, .aikit *) { display: inline-flex; align-items: center; gap: 6px; }
+/* Beats `.aikit-card__head small { display: block }`, which put the logo and the name on different baselines. */
+.aikit-card__head:where(.aikit, .aikit *) .aikit-connect__chosen { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; line-height: 1; }
+.aikit-connect__chosen:where(.aikit, .aikit *) svg { flex-shrink: 0; }
 .aikit-connect__stepper:where(.aikit, .aikit *) { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--aikit-fg-faint); }
 .aikit-connect__step:where(.aikit, .aikit *) { display: inline-flex; align-items: center; gap: 6px; }
 .aikit-connect__step:where(.aikit, .aikit *) + .aikit-connect__step::before { content: ""; width: 24px; height: 1px; margin-right: 4px; background: var(--aikit-border); }
@@ -137,7 +139,12 @@
   font-weight: 500;
   text-decoration: none;
 }
-.aikit-connect__deep-link:hover:where(.aikit, .aikit *) { background: var(--aikit-accent-hover); color: var(--aikit-accent-fg); }
+.aikit-connect__deep-link:visited:where(.aikit, .aikit *) { color: var(--aikit-accent-fg); }
+.aikit-connect__deep-link:hover:where(.aikit, .aikit *),
+.aikit-connect__deep-link:active:where(.aikit, .aikit *) { background: var(--aikit-accent-hover); color: var(--aikit-accent-fg); }
+/* A host's `a:focus` colour (WordPress admin: dark blue) would sit on the dark button: keep the label light, ring it instead. */
+.aikit-connect__deep-link:focus:where(.aikit, .aikit *),
+.aikit-connect__deep-link:focus-visible:where(.aikit, .aikit *) { color: var(--aikit-accent-fg); outline: none; box-shadow: var(--aikit-focus); }
 .aikit-connect__manual:where(.aikit, .aikit *) { display: block; margin-top: 4px; font-size: 13px; color: var(--aikit-fg); }
 .aikit-connect__steps:where(.aikit, .aikit *) { margin: 0; padding-left: 18px; font-size: var(--aikit-fs-label); line-height: 1.6; color: var(--aikit-fg); }
 /* As wide as a server URL needs, not the whole card. */
