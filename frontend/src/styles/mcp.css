@@ -144,10 +144,15 @@
 .aikit-connect__deep-link:active:where(.aikit, .aikit *) { background: var(--aikit-accent-hover); color: var(--aikit-accent-fg); }
 /*
  * The WordPress admin styles `a:focus` (dark blue text, 2px corners), which beats the base rule above: on the
- * dark button keep the light label and the button's own corners, and ring it instead.
+ * dark button keep the light label and the button's own corners.
  */
-.aikit-connect__deep-link:focus:where(.aikit, .aikit *),
-.aikit-connect__deep-link:focus-visible:where(.aikit, .aikit *) { color: var(--aikit-accent-fg); border-radius: var(--aikit-radius-sm); outline: none; box-shadow: var(--aikit-focus); }
+.aikit-connect__deep-link:focus:where(.aikit, .aikit *) { color: var(--aikit-accent-fg); border-radius: var(--aikit-radius-sm); outline: none; }
+/*
+ * The keyboard ring is an outline set off from the button, not a box-shadow: hosts reset `a:focus` shadows with
+ * selectors no class can outrank (Bit Form: `#btcd-app a:focus { box-shadow: none }`), and a shadow ring in the
+ * button's own colour would not show against it anyway.
+ */
+.aikit-connect__deep-link:focus-visible:where(.aikit, .aikit *) { outline: 2px solid var(--aikit-accent); outline-offset: 2px; }
 .aikit-connect__manual:where(.aikit, .aikit *) { display: block; margin-top: 4px; font-size: 13px; color: var(--aikit-fg); }
 .aikit-connect__steps:where(.aikit, .aikit *) { margin: 0; padding-left: 18px; font-size: var(--aikit-fs-label); line-height: 1.6; color: var(--aikit-fg); }
 /* As wide as a server URL needs, not the whole card. */

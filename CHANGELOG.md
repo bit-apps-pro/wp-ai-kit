@@ -20,9 +20,10 @@ All notable changes to this package. The format follows
   title and the Filters and Clear log buttons on one row; the filters in use and the match count take a second row
   under them, so on a narrow screen the title no longer wraps and Clear log no longer drops below Filters.
 - Connect guide: the chosen app's logo and name line up (a host's `.aikit-card__head small { display: block }`
-  misaligned them), and the one-click button keeps a light label with a focus ring when
-  focused or visited, and its rounded corners; the WordPress admin's `a:focus` made it dark on dark and
-  squared it to 2px.
+  misaligned them). The one-click button keeps its light label and rounded corners when focused or visited (the
+  WordPress admin's `a:focus` made it dark on dark and squared it to 2px), and keyboard focus draws an outline
+  ring set off from the button: a box-shadow ring was removed by hosts' `a:focus` resets (Bit Form:
+  `#btcd-app a:focus { box-shadow: none }`).
 
 ## [2.0.0] - 2026-11-30
 
