@@ -192,7 +192,8 @@ final class ConsentScreen
         $login = \is_object($user) ? (string) ($user->user_login ?? $user->display_name ?? '') : '';
         $name = '' !== $request['client_name'] ? $request['client_name'] : 'An AI app';
 
-        $html = '<h1>' . esc_html(sprintf('Connect %s to %s?', $name, $this->context->name())) . '</h1>';
+        $html = $this->logos((string) $request['redirect_uri'], (string) $request['client_host'], $name);
+        $html .= '<h1>' . esc_html(sprintf('Connect %s to %s?', $name, $this->context->name())) . '</h1>';
         $html .= '<p class="lead">' . esc_html(sprintf('%s will use %s on this site as you, with the access you choose below.', $name, $this->context->name())) . '</p>';
 
         if (ClientRegistry::KIND_CIMD === $request['client_kind'] && '' !== $request['client_host']) {
@@ -242,6 +243,29 @@ final class ConsentScreen
         return $html;
     }
 
+    /**
+     * The plugin's logo and the app's, joined. The app's is its real logo only
+     * when the code goes back to that app (ClientLogos::match()); otherwise a
+     * placeholder, so a made-up name never borrows a known app's look.
+     */
+    private function logos(string $redirectUri, string $clientHost, string $name): string
+    {
+        $icon = $this->context->icons()[0]['src'] ?? '';
+        $plugin = \is_string($icon) && '' !== $icon
+            ? '<img src="' . esc_url($icon, ['https', 'http', 'data']) . '" alt="" width="40" height="40">'
+            : '<span class="initial">' . esc_html(mb_strtoupper(mb_substr($this->context->name(), 0, 1))) . '</span>';
+
+        $app = ClientLogos::match($redirectUri, $clientHost);
+        $appLogo = null !== $app ? $app['svg'] : ClientLogos::PLACEHOLDER;
+        $appClass = null !== $app ? 'logo' : 'logo placeholder';
+
+        return '<div class="logos" aria-hidden="true">'
+            . '<span class="side"><span class="logo">' . $plugin . '</span><small>' . esc_html($this->context->name()) . '</small></span>'
+            . '<span class="link"><svg width="28" height="12" viewBox="0 0 28 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1 4h24l-3-3M27 8H3l3 3"/></svg></span>'
+            . '<span class="side"><span class="' . $appClass . '">' . $appLogo . '</span><small>' . esc_html($name) . '</small></span>'
+            . '</div>';
+    }
+
     /** Where the browser goes back to: the host for https, scheme and host otherwise (`cursor://…`, `http://127.0.0.1`). */
     private static function destination(string $redirectUri): string
     {
@@ -279,7 +303,7 @@ final class ConsentScreen
         return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
             . '<meta name="robots" content="noindex, nofollow"><title>' . esc_html($this->context->name() . ' · Connect an AI app') . '</title>'
             . '<style>' . self::styles($this->palette()) . '</style></head><body><main>'
-            . '<div class="brand">' . esc_html($this->context->name()) . '</div>' . $body . '</main></body></html>';
+            . $body . '</main></body></html>';
     }
 
     /**
@@ -334,14 +358,19 @@ final class ConsentScreen
             . '*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;background:var(--bg);color:var(--fg);'
             . 'font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}'
             . 'main{width:100%;max-width:460px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:24px}'
-            . '.brand{font-weight:700;color:var(--c);margin-bottom:12px}h1{font-size:19px;margin:0 0 6px}.lead{margin:0 0 14px;color:var(--mute)}'
+            . '.logos{display:flex;align-items:flex-start;justify-content:center;gap:6px;margin:4px 0 16px}'
+            . '.side{display:flex;flex-direction:column;align-items:center;gap:6px;width:120px}.side small{max-width:120px;font-size:12px;color:var(--mute);text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
+            . '.logo{display:flex;align-items:center;justify-content:center;width:64px;height:64px;border-radius:16px;background:#fff;border:1px solid var(--line);box-shadow:0 1px 3px rgba(15,23,42,.08)}'
+            . '.logo img,.logo svg{width:40px;height:40px}.placeholder{color:#64748b}'
+            . '.initial{font-size:28px;font-weight:700;color:var(--c)}.link{color:var(--mute);display:flex;height:64px;align-items:center}'
+            . 'h1{font-size:19px;margin:0 0 6px;text-align:center}.lead{margin:0 0 14px;color:var(--mute);text-align:center}'
             . '.note{padding:8px 12px;border-radius:8px;font-size:13px;margin:0 0 14px}.ok{background:#dcfce7;color:#166534}.warn{background:#fef3c7;color:#92400e}'
             . 'dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0 0 16px;font-size:14px}dt{color:var(--mute)}dd{margin:0;text-align:right;word-break:break-word}'
             . 'fieldset{border:0;padding:0;margin:0 0 8px}legend{font-weight:600;margin-bottom:6px}'
             . '.choice{display:flex;gap:10px;align-items:flex-start;padding:8px 0;cursor:pointer}.choice small{display:block;color:var(--mute)}.choice input{margin-top:4px;accent-color:var(--c)}'
             . '.hint{font-size:12.5px;color:var(--mute)}.actions{display:flex;gap:10px;justify-content:flex-end}'
             . 'button{cursor:pointer;border-radius:8px;padding:9px 20px;font:inherit;border:1px solid var(--line)}'
-            . '.ghost{background:transparent;color:var(--fg)}.primary{background:var(--c);border-color:var(--c);color:var(--on-c)}'
+            . '.ghost{background:transparent;color:var(--fg)}.primary{background:var(--c);border-color:var(--c);color:var(--on-c);font-weight:600}'
             . 'button:focus-visible{outline:2px solid var(--c);outline-offset:2px}';
     }
 }

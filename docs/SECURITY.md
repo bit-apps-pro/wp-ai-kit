@@ -36,6 +36,17 @@ Rules for the admin REST routes (`src/Rest/RestRoutes.php`):
 - **Optional parts register nothing.** A part the plugin leaves out (`audit`,
   `history`, `oauth`, `api_keys`) registers no route at all (`RestRoutes::requires()`).
 
+Rules for the consent screen (`src/Mcp/OAuth/ConsentScreen.php`):
+
+- **A logo is never chosen by name.** A registered client picks its own `client_name`, so the
+  screen warns that the name is not verified. The app's logo (`ClientLogos::match()`) follows
+  where the code is delivered: the app's own https site, its own URL scheme, or a published
+  client on that site. A loopback redirect (`http://127.0.0.1`), which any local program can
+  listen on, and every other address get a neutral placeholder. A client's `logo_uri` is never
+  shown: it would let any registrant borrow a known app's look and load a remote image.
+- **Nothing is fetched.** The app logos are inline SVG in the kit; the plugin's logo is its own
+  `icons` entry (https or `data:` only, checked by `PluginContext`).
+
 Rules for attachments (`src/Ai/Attachments/AttachmentStore.php`):
 
 - **An allow-list, checked against the content.** Only images (PNG, JPEG, GIF, WebP), PDF, `.docx`
