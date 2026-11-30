@@ -17,7 +17,8 @@ All notable changes to this package. The format follows
   under them, so on a narrow screen the title no longer wraps and Clear log no longer drops below Filters.
 - Connect guide: the chosen app's logo and name line up (a host's `.aikit-card__head small { display: block }`
   misaligned them), and the one-click button keeps a light label with a focus ring when
-  focused or visited; the WordPress admin's `a:focus` colour made it dark on dark.
+  focused or visited, and its rounded corners; the WordPress admin's `a:focus` made it dark on dark and
+  squared it to 2px.
 
 ## [2.0.0] - 2026-11-30
 
