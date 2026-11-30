@@ -16,6 +16,8 @@
   background: var(--aikit-bg-soft);
   font-size: 13px;
 }
+/* Under a reply still coming: no bubble of its own, a quiet line at the bubble's foot. */
+.aikit-thinking--inline:where(.aikit, .aikit *) { display: flex; margin-top: 8px; padding: 6px 0 0; border-top: 1px dashed var(--aikit-border); border-radius: 0; background: transparent; font-size: 12px; }
 .aikit-thinking__dots:where(.aikit, .aikit *) { display: inline-flex; gap: 4px; }
 .aikit-thinking__dots:where(.aikit, .aikit *) span {
   display: block;

@@ -2,6 +2,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useBootstrap, useFeature, useI18n } from '../../core/context'
 import { useAiKitEvents } from '../../core/hooks/useAiKitEvents'
 import { type PageContext, useAssistant } from '../../core/hooks/useAssistant'
+import type { LiveTurn } from '../../core/store'
 import type { AiKitEvent, ChatMessage, ConversationRef, Mention, OpenRequest } from '../../core/types'
 import ConversationHistory from '../ConversationHistory/ConversationHistory'
 import Markdown, { type MarkdownProps } from '../Markdown'
@@ -288,6 +289,8 @@ export default function AssistantChat({
             <div className="aikit-chat__bubble aikit-chat__bubble--assistant aikit-chat__bubble--live" aria-busy="true">
               {live.text && <Markdown text={live.text} linkPolicy={linkPolicy} />}
               <ToolActivity tools={live.tools} mode={toolActivity === 'chips' ? 'summary' : toolActivity} />
+              {/* The reply is not finished: say so between steps, when nothing else moves. */}
+              <LiveStatus live={live} toolLineShown={toolActivity !== 'hidden'} />
             </div>
           </div>
         ) : busy && <ThinkingIndicator />}
@@ -351,4 +354,26 @@ export default function AssistantChat({
       </footer>
     </div>
   )
+}
+
+/**
+ * The line under a reply that is still coming. Restarts its clock on each change
+ * of activity, so the elapsed time is that of the current wait.
+ */
+function LiveStatus({ live, toolLineShown }: { live: LiveTurn, toolLineShown: boolean }) {
+  const { __, sprintf } = useI18n()
+  const running = [...live.tools].reverse().find(tool => tool.running)
+  // The tool line already says "Using …" with its spinner.
+  if (running && toolLineShown) return null
+  const activity = running ? 'tool' : (live.activity || 'thinking')
+  const key = running ? `tool-${running.id || running.name}` : activity
+  const status = running
+    ? sprintf(__('Running %s'), running.title || running.name)
+    : activity === 'writing' ? __('Writing') : undefined
+  const stages: [number, string][] = [
+    [0, __('Working on the next step')],
+    [10, __('Still working, more is coming')],
+    [30, __('Almost there, the AI model is taking its time')],
+  ]
+  return <ThinkingIndicator key={key} inline status={status} stages={live.text || live.tools.length ? stages : undefined} />
 }

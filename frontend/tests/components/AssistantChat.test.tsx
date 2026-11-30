@@ -100,7 +100,11 @@ describe('AssistantChat', () => {
     await user.type(input(), 'How many?{Enter}')
 
     expect(await screen.findByText('Using List forms…')).toBeInTheDocument()
+    // One "still working" line at a time: the tool line while the tool runs.
+    expect(container.querySelector('.aikit-chat__bubble--live .aikit-thinking')).toBeNull()
     await waitFor(() => expect(container.querySelector('.aikit-chat__bubble--live')?.textContent).toContain('Two'))
+    // Text is arriving and the turn is not over: the bubble says more is coming.
+    expect(container.querySelector('.aikit-chat__bubble--live .aikit-thinking--inline')?.textContent).toMatch(/Writing…|Working on the next step…/)
     expect(await screen.findByText('Two forms here.')).toBeInTheDocument()
     await waitFor(() => expect(container.querySelector('.aikit-chat__bubble--live')).toBeNull())
     expect(screen.getByText('Used List forms')).toBeInTheDocument()

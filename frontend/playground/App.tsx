@@ -50,6 +50,8 @@ const mock = createMockTransport({
   reply,
   decided: approve => (approve ? { text: 'Deleted item #12.', tools: [{ name: 'delete-item', title: 'Delete item' }] } : { text: 'Cancelled; nothing changed.' }),
   latency: 500,
+  // Replies arrive as a stream, as on a site that ships it: tools, then the text word by word.
+  stream: true,
 })
 const day = 86400
 const now = Math.floor(Date.now() / 1000)
@@ -60,12 +62,13 @@ mock.audit({ tool: 'list-items' })
 mock.audit({ tool: 'rename-item', status: 'denied', error_code: 'ai_forbidden' })
 mock.audit({ tool: 'list-items', channel: 'mcp', client_ref: 'Claude Desktop' })
 
-const bootstrap = sampleBootstrap()
+const bootstrap = sampleBootstrap({ features: { ...sampleBootstrap().features, stream: true } })
 
 // The mock hands back its live state objects; clone each reply as the wire would, so a
 // saved settings state is a new object and the forms see the change.
 const transport: Transport = {
   request: (action, payload, options) => mock.transport.request(action, payload, options).then(reply => JSON.parse(JSON.stringify(reply ?? null))),
+  stream: mock.transport.stream,
 }
 const SUGGESTIONS = ['List my items', 'Delete item 12', 'What can you do?']
 

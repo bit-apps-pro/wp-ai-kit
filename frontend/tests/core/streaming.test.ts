@@ -9,12 +9,17 @@ describe('AiKitStore: streamed replies', () => {
     const mock = createMockTransport({ stream: true, latency: 2, reply: () => ({ text: 'Two forms here.', tools: [{ name: 'list-forms', title: 'List forms' }] }) })
     const store = createAiKitStore(mock.transport, streaming(true))
     const seen: string[] = []
+    const activities: string[] = []
     store.subscribe(() => {
       const { live } = store.getState().assistant
       if (live) seen.push(`${live.tools.map(tool => (tool.running ? `~${tool.title}` : tool.title)).join(',')}|${live.text}`)
+      if (live?.activity && activities[activities.length - 1] !== live.activity) activities.push(live.activity)
     })
 
     const view = await store.send('How many forms?')
+
+    // Waiting on the model, a tool running, back to the model, then text arriving.
+    expect(activities).toEqual(['thinking', 'tool', 'thinking', 'writing'])
 
     expect(mock.calls.map(call => call.action)).toContain('assistant/stream')
     expect(seen).toContain('~List forms|')
