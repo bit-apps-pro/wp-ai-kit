@@ -36,6 +36,8 @@ export interface ClientDefinition {
   basicEffort?: string
   /** The app cannot send a fixed header, so it needs OAuth. */
   oauthOnly?: boolean
+  /** Shown before "Show all apps"; default: the ids in POPULAR_CLIENTS. */
+  popular?: boolean
   oauth: ClientFlow
   basic?: ClientFlow
 }
@@ -271,6 +273,13 @@ export function clients(__: (text: string) => string): ClientDefinition[] {
       },
     },
   ]
+}
+
+/** The apps the connect guide shows first; the rest wait behind "Show all apps". */
+export const POPULAR_CLIENTS = ['claude-ai', 'claude-desktop', 'chatgpt', 'cursor', 'vscode', 'other']
+
+export function isPopularClient(client: ClientDefinition): boolean {
+  return client.popular ?? POPULAR_CLIENTS.includes(client.id)
 }
 
 /** Find a client by id in a list (the defaults, or the defaults merged with a host's). */

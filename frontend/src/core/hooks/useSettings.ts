@@ -122,14 +122,3 @@ export function useActivity(initial: ActivityQuery = {}) {
   }
 }
 
-/** The requirement checks (Diagnostics), from the MCP state. */
-export function useDiagnostics() {
-  const { data, status } = useMcpState()
-  const requirements = data?.requirements || []
-  return {
-    requirements,
-    loading: status === 'loading' || status === 'idle',
-    failing: requirements.filter(check => check.status === 'fail'),
-    warnings: requirements.filter(check => check.status === 'warn'),
-  }
-}

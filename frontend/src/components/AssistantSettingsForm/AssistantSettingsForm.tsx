@@ -4,6 +4,7 @@ import { useActivity, useAiSettings } from '../../core/hooks/useSettings'
 import type { I18n } from '../../core/i18n'
 import type { BadgeProps } from '../../core/slots'
 import type { AccessLevel, AiSettings, AssistantState, AuditEvent, Provider } from '../../core/types'
+import { AdvancedSettingsProvider, AdvancedSettingsToggle, useAdvancedPreference } from '../AdvancedSettings'
 import SaveBar from '../SaveBar'
 import { HelpModeProvider, HelpText, HelpTip, type HelpMode, SettingText } from '../SettingHelp'
 import { useSlots } from '../slots/useSlots'
@@ -90,6 +91,12 @@ export interface AssistantSettingsFormProps {
   showAccessCard?: boolean
   showLimitsCard?: boolean
   showRecentActivity?: boolean
+  /**
+   * Open in the short form (the switch, then provider, model and key) with a
+   * "Show advanced settings" switch for the rest; the choice is kept in the
+   * browser. False shows every setting. Default true.
+   */
+  advancedToggle?: boolean
   /** WordPress Settings → Connectors; defaults to `<site>/wp-admin/options-connectors.php`. */
   connectorsUrl?: string
   /** Host-specific rows, appended to the "Privacy and limits" card. */
@@ -115,6 +122,7 @@ export default function AssistantSettingsForm({
   showAccessCard = true,
   showLimitsCard = true,
   showRecentActivity = true,
+  advancedToggle = true,
   connectorsUrl,
   extraFields,
   onSaved,
@@ -129,6 +137,7 @@ export default function AssistantSettingsForm({
   const form = useAiSettings()
   const { state, draft, update } = form
   const auditOn = useFeature('audit')
+  const [advancedChoice, setAdvanced] = useAdvancedPreference('assistant', advancedToggle)
   const uid = useId()
   const ids = {
     enabled: `${uid}-enabled`,
@@ -174,133 +183,157 @@ export default function AssistantSettingsForm({
   const savedOn = !!state && !!state.settings.enabled && !state.forced_off
   // The sections below only matter with the assistant on (the switch shows it at once, before saving).
   const on = !!state && !!draft && !!draft.enabled && !state.forced_off
+  // The switch and the advanced settings only while the assistant is on, as on the MCP screen.
+  const advanced = advancedChoice && (on || !advancedToggle)
 
   const connectors = connectorsUrl || `${siteUrlFromRestBase(bootstrap.restBase)}/wp-admin/options-connectors.php`
 
   const bar = saveBar && <SaveBar dirty={dirty} saving={form.saving} onSave={() => { void save() }} onDiscard={discard} />
+  // Only the switch shows while the assistant is off: nothing to expand then.
+  const toggle = advancedToggle && on && <AdvancedSettingsToggle checked={advanced} onChange={setAdvanced} />
 
   return (
     <HelpModeProvider mode={help}>
-      <div className={['aikit', 'aikit-settings', className || ''].join(' ').trim()}>
-        {showIntro && (
-          <>
-            <div className="aikit-settings__header">
-              <div className="aikit-settings__title-row">
-                <h2 className="aikit-settings__title">
-                  <Icon name="spark" size={24} className="aikit-settings__title-icon" />
-                  {__('AI Assistant')}
-                </h2>
-                {state && <Badge tone={savedOn ? 'success' : 'neutral'}>{savedOn ? __('On') : __('Off')}</Badge>}
-              </div>
-              {bootstrap.docsUrl && (
-                <span className="aikit-settings__links">
-                  <a href={bootstrap.docsUrl} target="_blank" rel="noreferrer">{__('Documentation')}</a>
-                </span>
-              )}
-            </div>
-            {bar}
-            <p className="aikit-settings__lead">{description ?? __('An “Ask AI” panel in the admin. It answers questions about your content and makes the changes you ask for; anything that cannot be undone asks you first.')}</p>
-          </>
-        )}
-        {!showIntro && bar}
-
-        <div className="aikit-settings__body">
-          {form.saveError && <p className="aikit-notice aikit-notice--danger" role="alert">{form.saveError}</p>}
-          {savedAt > 0 && <p className="aikit-notice aikit-notice--success" role="status">{__('Settings saved.')}</p>}
-
-          {!state || !draft ? (
-            form.error ? (
-              <p className="aikit-notice aikit-notice--danger" role="alert">
-                {form.error}
-                {' '}
-                <Button variant="ghost" size="sm" onClick={() => { void form.reload() }}>{__('Retry')}</Button>
-              </p>
-            ) : (
-              <div className="aikit-settings__loading"><Spinner size="md" /></div>
-            )
-          ) : (
+      <AdvancedSettingsProvider advanced={advanced}>
+        <div className={['aikit', 'aikit-settings', className || ''].join(' ').trim()}>
+          {showIntro && (
             <>
-              <section className="aikit-card aikit-settings__card">
-                <div className="aikit-card__body">
-                  <div className="aikit-settings__row">
-                    <SettingText
-                      label={__('AI assistant')}
-                      htmlFor={ids.enabled}
-                      headingClass="aikit-settings__h3"
-                      help={__('Adds an “Ask AI” panel to the admin screens. It acts as the signed-in user, and every call it makes is logged.')}
-                      note={state.forced_off ? __('Turned off for this site by a constant or filter.') : undefined}
-                    />
-                    <Switch id={ids.enabled} checked={on} disabled={state.forced_off} aria-label={__('AI assistant')} onChange={enabled => update({ enabled })} />
-                  </div>
-                  {on && (
-                    <p className={`aikit-notice ${state.engine ? 'aikit-notice--info' : 'aikit-notice--warn'}`}>
-                      {state.engine ? sprintf(__('Answers come from: %s'), state.engine.label) : (state.engine_reason || __('No AI engine is set up yet.'))}
-                    </p>
-                  )}
+              <div className="aikit-settings__header">
+                <div className="aikit-settings__title-row">
+                  <h2 className="aikit-settings__title">
+                    <Icon name="spark" size={24} className="aikit-settings__title-icon" />
+                    {__('AI Assistant')}
+                  </h2>
+                  {state && <Badge tone={savedOn ? 'success' : 'neutral'}>{savedOn ? __('On') : __('Off')}</Badge>}
                 </div>
-              </section>
-
-              {on && showEngineCard && (
-                <EngineCard
-                  state={state}
-                  draft={draft}
-                  update={update}
-                  ids={ids}
-                  apiKey={apiKey}
-                  setApiKey={setApiKey}
-                  connectorsUrl={connectors}
-                  onRemoveKey={() => { void save({ clear_api_key: true }) }}
-                  saving={form.saving}
-                />
-              )}
-
-              {on && showAccessCard && (
-                <section className="aikit-card aikit-settings__card">
-                  <div className="aikit-card__body">
-                    <h3 className="aikit-settings__h3">
-                      {__('What the assistant may do')}
-                      <HelpTip label={__('What the assistant may do')} text={__('Actions that cannot be undone always ask you in the chat first.')} />
-                    </h3>
-                    <div role="radiogroup" aria-label={__('Assistant access level')} className="aikit-choices">
-                      {accessLevels(__).map(level => (
-                        <Choice key={level.value} name={`${uid}-access`} value={level.value} current={draft.access_level} onChange={value => update({ access_level: value as AccessLevel })} label={level.label} help={level.help} />
-                      ))}
-                    </div>
-                    <HelpText className="aikit-settings__hint" text={__('Actions that cannot be undone always ask you in the chat first.')} />
-                  </div>
-                </section>
-              )}
-
-              {on && showLimitsCard && (
-                <section className="aikit-card aikit-settings__card">
-                  <div className="aikit-card__body">
-                    <h3 className="aikit-settings__h3">{__('Privacy and limits')}</h3>
-                    <div className="aikit-settings__row">
-                      <SettingText
-                        label={__('Send personal data to the AI provider')}
-                        note={__('Off: personal data is masked before the provider sees it.')}
-                        help={__('Email addresses, phone numbers, names, addresses and files in your content are masked while this is off. Messages and tool results are sent to the provider either way.')}
-                      />
-                      <Switch checked={!!draft.allow_personal_data} aria-label={__('Send personal data to the AI provider')} onChange={allow_personal_data => update({ allow_personal_data })} />
-                    </div>
-                    <NumberRow id={ids.turns} label={__('Steps per answer')} help={__('How many times the assistant may call the AI model for one message (1–10).')} value={draft.max_turns} min={1} max={10} onChange={max_turns => update({ max_turns })} />
-                    <NumberRow id={ids.daily} label={__('Messages per user per day')} help={__('Keeps provider costs predictable.')} value={draft.daily_messages} min={1} max={2000} onChange={daily_messages => update({ daily_messages })} />
-                    <NumberRow id={ids.history} label={__('Keep chat history (days)')} help={__('Conversations untouched for longer are deleted (1–365). Chats can quote your content.')} value={draft.history_days ?? 30} min={1} max={365} onChange={history_days => update({ history_days })} />
-                    {extraFields?.({ draft, update, state })}
-                  </div>
-                </section>
-              )}
-
-              {showRecentActivity && auditOn && <RecentActivity onViewAll={onViewAllActivity} />}
+                {(bootstrap.docsUrl || toggle) && (
+                  <span className="aikit-settings__links">
+                    {toggle}
+                    {bootstrap.docsUrl && <a href={bootstrap.docsUrl} target="_blank" rel="noreferrer">{__('Documentation')}</a>}
+                  </span>
+                )}
+              </div>
+              {bar}
+              <p className="aikit-settings__lead">{description ?? __('An “Ask AI” panel in the admin. It answers questions about your content and makes the changes you ask for; anything that cannot be undone asks you first.')}</p>
             </>
           )}
+          {!showIntro && bar}
+          {!showIntro && toggle && <div className="aikit-settings__toolbar">{toggle}</div>}
+
+          <div className="aikit-settings__body">
+            {form.saveError && <p className="aikit-notice aikit-notice--danger" role="alert">{form.saveError}</p>}
+            {savedAt > 0 && <p className="aikit-notice aikit-notice--success" role="status">{__('Settings saved.')}</p>}
+
+            {!state || !draft ? (
+              form.error ? (
+                <p className="aikit-notice aikit-notice--danger" role="alert">
+                  {form.error}
+                  {' '}
+                  <Button variant="ghost" size="sm" onClick={() => { void form.reload() }}>{__('Retry')}</Button>
+                </p>
+              ) : (
+                <div className="aikit-settings__loading"><Spinner size="md" /></div>
+              )
+            ) : (
+              <>
+                <section className="aikit-card aikit-settings__card">
+                  <div className="aikit-card__body">
+                    <div className="aikit-settings__row">
+                      <SettingText
+                        label={__('AI assistant')}
+                        htmlFor={ids.enabled}
+                        headingClass="aikit-settings__h3"
+                        help={__('Adds an “Ask AI” panel to the admin screens. It acts as the signed-in user, and every call it makes is logged.')}
+                        note={state.forced_off ? __('Turned off for this site by a constant or filter.') : undefined}
+                      />
+                      <Switch id={ids.enabled} checked={on} disabled={state.forced_off} aria-label={__('AI assistant')} onChange={enabled => update({ enabled })} />
+                    </div>
+                    {on && (
+                      <p className={`aikit-notice ${state.engine ? 'aikit-notice--info' : 'aikit-notice--warn'}`}>
+                        {state.engine ? sprintf(__('Answers come from: %s'), state.engine.label) : (state.engine_reason || __('No AI engine is set up yet.'))}
+                      </p>
+                    )}
+                  </div>
+                </section>
+
+                {on && showEngineCard && (advanced || needsEngineSetup(state, draft)) && (
+                  <EngineCard
+                    advanced={advanced}
+                    state={state}
+                    draft={draft}
+                    update={update}
+                    ids={ids}
+                    apiKey={apiKey}
+                    setApiKey={setApiKey}
+                    connectorsUrl={connectors}
+                    onRemoveKey={() => { void save({ clear_api_key: true }) }}
+                    saving={form.saving}
+                  />
+                )}
+
+                {on && advanced && showAccessCard && (
+                  <section className="aikit-card aikit-settings__card">
+                    <div className="aikit-card__body">
+                      <h3 className="aikit-settings__h3">
+                        {__('What the assistant may do')}
+                        <HelpTip label={__('What the assistant may do')} text={__('Actions that cannot be undone always ask you in the chat first.')} />
+                      </h3>
+                      <div role="radiogroup" aria-label={__('Assistant access level')} className="aikit-choices">
+                        {accessLevels(__).map(level => (
+                          <Choice key={level.value} name={`${uid}-access`} value={level.value} current={draft.access_level} onChange={value => update({ access_level: value as AccessLevel })} label={level.label} help={level.help} />
+                        ))}
+                      </div>
+                      <HelpText className="aikit-settings__hint" text={__('Actions that cannot be undone always ask you in the chat first.')} />
+                    </div>
+                  </section>
+                )}
+
+                {on && advanced && showLimitsCard && (
+                  <section className="aikit-card aikit-settings__card">
+                    <div className="aikit-card__body">
+                      <h3 className="aikit-settings__h3">{__('Privacy and limits')}</h3>
+                      <div className="aikit-settings__row">
+                        <SettingText
+                          label={__('Send personal data to the AI provider')}
+                          note={__('Off: personal data is masked before the provider sees it.')}
+                          help={__('Email addresses, phone numbers, names, addresses and files in your content are masked while this is off. Messages and tool results are sent to the provider either way.')}
+                        />
+                        <Switch checked={!!draft.allow_personal_data} aria-label={__('Send personal data to the AI provider')} onChange={allow_personal_data => update({ allow_personal_data })} />
+                      </div>
+                      <NumberRow id={ids.turns} label={__('Steps per answer')} help={__('How many times the assistant may call the AI model for one message (1–10).')} value={draft.max_turns} min={1} max={10} onChange={max_turns => update({ max_turns })} />
+                      <NumberRow id={ids.daily} label={__('Messages per user per day')} help={__('Keeps provider costs predictable.')} value={draft.daily_messages} min={1} max={2000} onChange={daily_messages => update({ daily_messages })} />
+                      <NumberRow id={ids.history} label={__('Keep chat history (days)')} help={__('Conversations untouched for longer are deleted (1–365). Chats can quote your content.')} value={draft.history_days ?? 30} min={1} max={365} onChange={history_days => update({ history_days })} />
+                      {extraFields?.({ draft, update, state })}
+                    </div>
+                  </section>
+                )}
+
+                {on && advanced && showRecentActivity && auditOn && <RecentActivity onViewAll={onViewAllActivity} />}
+              </>
+            )}
+          </div>
         </div>
-      </div>
+      </AdvancedSettingsProvider>
     </HelpModeProvider>
   )
 }
 
+/** Whether answers come from the provider key below, not WordPress AI. */
+function usesOwnKey(state: AssistantState, draft: AiSettings): boolean {
+  return draft.engine === 'provider' || (draft.engine === 'auto' && !state.wordpress_ai)
+}
+
+/**
+ * The short form still shows the engine card when it is how the assistant gets
+ * going: a key to type, or no engine at all yet.
+ */
+function needsEngineSetup(state: AssistantState, draft: AiSettings): boolean {
+  return usesOwnKey(state, draft) || !state.engine
+}
+
 interface EngineCardProps {
+  /** The engine choice too; the short form shows only provider, model and key. */
+  advanced: boolean
   state: AssistantState
   draft: AiSettings
   update: (patch: Partial<AiSettings>) => void
@@ -312,41 +345,45 @@ interface EngineCardProps {
   saving: boolean
 }
 
-function EngineCard({ state, draft, update, ids, apiKey, setApiKey, connectorsUrl, onRemoveKey, saving }: EngineCardProps) {
+function EngineCard({ advanced, state, draft, update, ids, apiKey, setApiKey, connectorsUrl, onRemoveKey, saving }: EngineCardProps) {
   const { __, sprintf } = useI18n()
   const { Button, Icon, Select, TextInput } = useSlots()
   const uid = useId()
   const key = state.keys?.[draft.provider] || { set: false, hint: '' }
   const suggestions = state.suggested_models?.[draft.provider] || []
-  const usesOwnKey = draft.engine === 'provider' || (draft.engine === 'auto' && !state.wordpress_ai)
+  const ownKey = usesOwnKey(state, draft)
+  // Without a working engine and nothing to type here, the choice is the way out.
+  const showChoices = advanced || (!ownKey && !state.engine)
   const setEngine = (value: string) => update({ engine: value as AiSettings['engine'] })
 
   return (
     <section className="aikit-card aikit-settings__card">
       <div className="aikit-card__body">
-        <h3 className="aikit-settings__h3">{__('AI engine')}</h3>
-        <div role="radiogroup" aria-label={__('AI engine')} className="aikit-choices">
-          <Choice name={`${uid}-engine`} value="auto" current={draft.engine} onChange={setEngine} label={__('Automatic (recommended)')} help={__('WordPress AI if it is set up, otherwise your API key.')} />
-          <Choice
-            name={`${uid}-engine`}
-            value="wordpress"
-            current={draft.engine}
-            onChange={setEngine}
-            label={__('WordPress AI (Settings → Connectors)')}
-            help={state.wordpress_ai_api
-              ? (state.wordpress_ai ? __('Set up on this site. No key is stored here.') : __('No provider is set up yet.'))
-              : __('Needs WordPress 7.0 or newer.')}
-          />
-          <Choice name={`${uid}-engine`} value="provider" current={draft.engine} onChange={setEngine} label={__('My own API key')} help={__('Calls the provider directly with your key.')} />
-        </div>
-        {state.wordpress_ai_api && !state.wordpress_ai && (
+        <h3 className="aikit-settings__h3">{showChoices ? __('AI engine') : __('AI provider')}</h3>
+        {showChoices && (
+          <div role="radiogroup" aria-label={__('AI engine')} className="aikit-choices">
+            <Choice name={`${uid}-engine`} value="auto" current={draft.engine} onChange={setEngine} label={__('Automatic (recommended)')} help={__('WordPress AI if it is set up, otherwise your API key.')} />
+            <Choice
+              name={`${uid}-engine`}
+              value="wordpress"
+              current={draft.engine}
+              onChange={setEngine}
+              label={__('WordPress AI (Settings → Connectors)')}
+              help={state.wordpress_ai_api
+                ? (state.wordpress_ai ? __('Set up on this site. No key is stored here.') : __('No provider is set up yet.'))
+                : __('Needs WordPress 7.0 or newer.')}
+            />
+            <Choice name={`${uid}-engine`} value="provider" current={draft.engine} onChange={setEngine} label={__('My own API key')} help={__('Calls the provider directly with your key.')} />
+          </div>
+        )}
+        {showChoices && state.wordpress_ai_api && !state.wordpress_ai && (
           <a className="aikit-settings__link" href={connectorsUrl} target="_blank" rel="noreferrer">
             {__('Open WordPress Settings → Connectors')}
             <Icon name="external" size={12} />
           </a>
         )}
 
-        {usesOwnKey && (
+        {ownKey && (
           <div className="aikit-settings__rows">
             <div className="aikit-settings__row">
               <SettingText label={__('Provider')} htmlFor={ids.provider} />

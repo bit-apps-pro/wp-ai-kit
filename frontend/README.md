@@ -62,12 +62,12 @@ with the same payloads. `store` reuses one store across two panels of the same p
 - **Settings:** `AssistantSettingsForm` (switch, AI engine, provider key, access level, privacy and limits,
   recent activity) and `SaveBar` (the unsaved-changes strip).
 - **MCP:** `McpSettings` (tabs: overview, connections, tools, activity, settings), and its parts
-  `ConnectAppGuide`, `ToolList`, `ActivityLog`, `DiagnosticsList`, `ApiKeysCard`, `ConnectionsList`.
+  `ConnectAppGuide`, `ToolList`, `ActivityLog`, `ApiKeysCard`, `ConnectionsList`.
 
 ### Hooks (headless)
 
-`useAssistant`, `useConversations`, `useAiSettings`, `useMcpSettings`, `useMcpState`, `useActivity`,
-`useDiagnostics` and `useAiKitEvents`. Build your own UI on these and skip the components entry. Code outside
+`useAssistant`, `useConversations`, `useAiSettings`, `useMcpSettings`, `useMcpState`, `useActivity`
+and `useAiKitEvents`. Build your own UI on these and skip the components entry. Code outside
 React opens the chat through the window bus: `aiKitBus(slug).open({ message, autoSend, newChat })`.
 
 ## Slots: the primitives a host maps

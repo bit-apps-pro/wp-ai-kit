@@ -26,6 +26,9 @@ function setup(options: MockOptions = {}, props: Partial<React.ComponentProps<ty
 const saveCalls = (mock: ReturnType<typeof createMockTransport>) => mock.calls.filter(call => call.action === 'settings/assistant/save').map(call => call.payload.settings as Record<string, unknown>)
 
 describe('AssistantSettingsForm', () => {
+  // These cover every setting: open with the advanced settings shown.
+  beforeEach(() => { window.localStorage.setItem('aikit:bit-demo:advanced:assistant', '1') })
+
   it('renders the saved state', async () => {
     const { mock } = setup({}, { showIntro: true })
     mock.audit({ tool: 'list-items' })
@@ -65,8 +68,8 @@ describe('AssistantSettingsForm', () => {
     expect(screen.queryByText('What the assistant may do')).not.toBeInTheDocument()
     expect(screen.queryByText('Privacy and limits')).not.toBeInTheDocument()
     expect(screen.queryByText(/Answers come from/)).not.toBeInTheDocument()
-    // Recent activity stays: the log is history, not a setting.
-    expect(screen.getByText('Recent activity')).toBeInTheDocument()
+    // Off, the screen is the switch alone; the full log stays on the MCP screen.
+    expect(screen.queryByText('Recent activity')).not.toBeInTheDocument()
     expect(screen.getByText('You have unsaved changes.')).toBeInTheDocument()
   })
 
@@ -220,6 +223,50 @@ describe('AssistantSettingsForm', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     await waitFor(() => expect(mock.calls.filter(call => call.action === 'settings/assistant/get')).toHaveLength(2))
+  })
+})
+
+describe('AssistantSettingsForm short form', () => {
+  it('starts with the provider, model and key only, and remembers Show advanced settings', async () => {
+    const { mock, unmount } = setup({}, { showIntro: true })
+    mock.audit({ tool: 'list-items' })
+    await screen.findByRole('switch', { name: 'AI assistant' })
+
+    expect(screen.getByRole('heading', { name: 'AI provider' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Provider')).toBeInTheDocument()
+    expect(screen.getByLabelText('API key')).toBeInTheDocument()
+    expect(screen.queryByRole('radiogroup', { name: 'AI engine' })).not.toBeInTheDocument()
+    expect(screen.queryByText('What the assistant may do')).not.toBeInTheDocument()
+    expect(screen.queryByText('Privacy and limits')).not.toBeInTheDocument()
+    expect(screen.queryByText('Recent activity')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Show advanced settings' }))
+    expect(screen.getByRole('radiogroup', { name: 'AI engine' })).toBeInTheDocument()
+    expect(screen.getByText('Privacy and limits')).toBeInTheDocument()
+    expect(await screen.findByText('Recent activity')).toBeInTheDocument()
+    expect(window.localStorage.getItem('aikit:bit-demo:advanced:assistant')).toBe('1')
+
+    // The choice outlives the screen.
+    unmount()
+    setup({}, { showIntro: true })
+    await screen.findByRole('switch', { name: 'AI assistant' })
+    expect(screen.getByRole('switch', { name: 'Show advanced settings' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('radiogroup', { name: 'AI engine' })).toBeInTheDocument()
+  })
+
+  it('shows only the switch while the assistant is off', async () => {
+    setup({}, { showIntro: true })
+    fireEvent.click(await screen.findByRole('switch', { name: 'AI assistant' }))
+    expect(screen.queryByRole('switch', { name: 'Show advanced settings' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Provider')).not.toBeInTheDocument()
+    expect(screen.queryByText('Recent activity')).not.toBeInTheDocument()
+  })
+
+  it('shows every setting when the host turns the short form off', async () => {
+    setup({}, { advancedToggle: false })
+    await screen.findByRole('switch', { name: 'AI assistant' })
+    expect(screen.queryByRole('switch', { name: 'Show advanced settings' })).not.toBeInTheDocument()
+    expect(screen.getByRole('radiogroup', { name: 'AI engine' })).toBeInTheDocument()
   })
 })
 

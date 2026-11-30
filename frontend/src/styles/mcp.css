@@ -1,6 +1,6 @@
 /*
  * MCP screen: McpSettings and its cards (ConnectAppGuide, ToolList, ActivityLog,
- * DiagnosticsList, ApiKeysCard, ConnectionsList, McpSettingsForm). Ported from
+ * ApiKeysCard, ConnectionsList, McpSettingsForm). Ported from
  * the first host's Fela styles; colours only through --aikit-* tokens.
  */
 
@@ -10,10 +10,11 @@
 .aikit-mcp__header:where(.aikit, .aikit *) { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
 .aikit-mcp__title-row:where(.aikit, .aikit *) { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 /* The icon sits inside the heading so it takes the heading's colour. */
-.aikit-mcp__title:where(.aikit, .aikit *) { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 20px; font-weight: 600; line-height: 1.3; color: var(--aikit-fg); }
+.aikit-mcp__title:where(.aikit, .aikit *) { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: var(--aikit-fs-title); font-weight: 600; line-height: 1.3; color: var(--aikit-fg); }
 .aikit-mcp__title-icon:where(.aikit, .aikit *) { flex-shrink: 0; }
-.aikit-mcp__links:where(.aikit, .aikit *) { display: flex; align-items: center; gap: 16px; font-size: 13px; }
-.aikit-mcp__lead:where(.aikit, .aikit *) { margin: 6px 0 12px; max-width: 760px; font-size: 13px; line-height: 1.55; color: var(--aikit-fg-muted); }
+.aikit-mcp__links:where(.aikit, .aikit *) { display: flex; align-items: center; gap: 16px; font-size: var(--aikit-fs-lead); }
+.aikit-mcp__toolbar:where(.aikit, .aikit *) { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+.aikit-mcp__lead:where(.aikit, .aikit *) { margin: 6px 0 12px; max-width: 760px; font-size: var(--aikit-fs-lead); line-height: 1.55; color: var(--aikit-fg-muted); }
 .aikit-mcp__tabs:where(.aikit, .aikit *) { margin-top: 8px; }
 .aikit-mcp__body:where(.aikit, .aikit *) { padding-top: 16px; }
 
@@ -46,19 +47,17 @@
 .aikit-tools:where(.aikit, .aikit *) .aikit-card,
 .aikit-connections:where(.aikit, .aikit *) .aikit-card,
 .aikit-keys:where(.aikit, .aikit *),
-.aikit-diag:where(.aikit, .aikit *),
 .aikit-activity:where(.aikit, .aikit *),
 .aikit-mcp-form:where(.aikit, .aikit *) .aikit-card { margin-bottom: 16px; overflow: hidden; }
 .aikit-mcp__h3:where(.aikit, .aikit *),
-.aikit-tools__title:where(.aikit, .aikit *) { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: var(--aikit-fg); }
+.aikit-tools__title:where(.aikit, .aikit *) { margin: 0 0 4px; font-size: var(--aikit-fs-heading); font-weight: 600; color: var(--aikit-fg); }
 .aikit-mcp__row:where(.aikit, .aikit *) { padding: 10px 0; }
 .aikit-mcp__row:where(.aikit, .aikit *) + .aikit-mcp__row { border-top: 0; }
-.aikit-mcp__label:where(.aikit, .aikit *) { font-weight: 500; color: var(--aikit-fg); }
+.aikit-mcp__label:where(.aikit, .aikit *) { font-size: var(--aikit-fs-label); font-weight: 500; color: var(--aikit-fg); }
 .aikit-mcp:where(.aikit, .aikit *) small,
 .aikit-connect:where(.aikit, .aikit *) small,
 .aikit-tools:where(.aikit, .aikit *) small,
-.aikit-activity:where(.aikit, .aikit *) small,
-.aikit-diag:where(.aikit, .aikit *) small { font-size: 12px; line-height: 1.5; color: var(--aikit-fg-muted); }
+.aikit-activity:where(.aikit, .aikit *) small { font-size: var(--aikit-fs-help); line-height: 1.5; color: var(--aikit-fg-muted); }
 .aikit-mcp__block:where(.aikit, .aikit *),
 .aikit-mcp__sub:where(.aikit, .aikit *) { display: block; margin: 2px 0 8px; }
 .aikit-mcp__code:where(.aikit, .aikit *) { display: block; margin-top: 2px; padding: 0; background: transparent; font-size: 11px; color: var(--aikit-fg-faint); white-space: nowrap; }
@@ -93,6 +92,13 @@
 .aikit-connect__step:where(.aikit, .aikit *) + .aikit-connect__step::before { content: ""; width: 24px; height: 1px; margin-right: 4px; background: var(--aikit-border); }
 .aikit-connect__step--active:where(.aikit, .aikit *) { color: var(--aikit-fg); font-weight: 600; }
 .aikit-connect__step-num:where(.aikit, .aikit *) { display: grid; place-items: center; width: 22px; height: 22px; border: 1px solid var(--aikit-border); border-radius: 50%; font-size: 12px; }
+.aikit-connect__step--done:where(.aikit, .aikit *) { color: var(--aikit-fg-muted); }
+/* A finished step goes back to it: the step itself, drawn as a link. */
+.aikit-connect__step-btn:where(.aikit, .aikit *) { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.aikit-connect__step-btn:hover:where(.aikit, .aikit *) { color: var(--aikit-accent); }
+.aikit-connect__step-btn:hover:where(.aikit, .aikit *) .aikit-connect__step-num { border-color: var(--aikit-accent); }
+.aikit-connect__step-btn:focus-visible:where(.aikit, .aikit *) { outline: none; border-radius: var(--aikit-radius-sm); box-shadow: var(--aikit-focus); }
+.aikit-connect__show-all:where(.aikit, .aikit *) { margin-top: 10px; }
 .aikit-connect__step--active:where(.aikit, .aikit *) .aikit-connect__step-num { border-color: var(--aikit-accent); background: var(--aikit-accent); color: var(--aikit-accent-fg); }
 .aikit-connect__search:where(.aikit, .aikit *) { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .aikit-connect__search-input:where(.aikit, .aikit *) { width: auto; min-width: 140px; max-width: 240px; }
@@ -134,7 +140,7 @@
 }
 .aikit-connect__deep-link:hover:where(.aikit, .aikit *) { background: var(--aikit-accent-hover); color: var(--aikit-accent-fg); }
 .aikit-connect__manual:where(.aikit, .aikit *) { display: block; margin-top: 4px; font-size: 13px; color: var(--aikit-fg); }
-.aikit-connect__steps:where(.aikit, .aikit *) { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.6; color: var(--aikit-fg); }
+.aikit-connect__steps:where(.aikit, .aikit *) { margin: 0; padding-left: 18px; font-size: var(--aikit-fs-label); line-height: 1.6; color: var(--aikit-fg); }
 /* As wide as a server URL needs, not the whole card. */
 .aikit-connect__url:where(.aikit, .aikit *) { display: flex; flex-direction: column; gap: 4px; width: 100%; max-width: 440px; }
 .aikit-connect__snippet:where(.aikit, .aikit *) {
@@ -161,7 +167,7 @@
   border: 1px solid var(--aikit-border);
   border-radius: var(--aikit-radius-sm);
   background: var(--aikit-bg);
-  font-size: 13px;
+  font-size: var(--aikit-fs-label);
   cursor: pointer;
   transition: border-color 0.3s, box-shadow 0.3s, background 0.3s;
 }
@@ -175,23 +181,28 @@
 .aikit-tools__toolbar:where(.aikit, .aikit *) .aikit-tools__title { margin: 0 auto 0 0; }
 .aikit-tools__search:where(.aikit, .aikit *) { width: auto; min-width: 140px; max-width: 240px; }
 .aikit-tools__filters:where(.aikit, .aikit *) { padding: 12px 18px 4px; }
-.aikit-tools__name:where(.aikit, .aikit *) { font-size: 13px; font-weight: 500; color: var(--aikit-fg); }
+.aikit-tools__name:where(.aikit, .aikit *) { font-size: var(--aikit-fs-label); font-weight: 500; color: var(--aikit-fg); }
 .aikit-tools__badges:where(.aikit, .aikit *) { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-left: 6px; }
 .aikit-tools__text:where(.aikit, .aikit *) { display: block; max-width: 720px; margin-top: 2px; }
 
 /* --- activity ---------------------------------------------------------------- */
 
 .aikit-activity__count:where(.aikit, .aikit *) { margin-left: 8px; padding: 1px 8px; border-radius: var(--aikit-radius-pill); background: var(--aikit-bg-muted); color: var(--aikit-fg-muted); font-size: 12px; font-weight: 500; }
-.aikit-activity__toolbar:where(.aikit, .aikit *) { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 52px; padding: 10px 18px; border-bottom: 1px solid var(--aikit-border); }
-.aikit-activity__toolbar-end:where(.aikit, .aikit *) { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 12px; color: var(--aikit-fg-muted); }
 .aikit-activity__filters:where(.aikit, .aikit *) { position: relative; display: inline-flex; }
 .aikit-activity__filter-count:where(.aikit, .aikit *) { min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--aikit-radius-pill); background: var(--aikit-accent-fg); color: var(--aikit-accent); font-size: 11px; line-height: 18px; text-align: center; }
 .aikit-activity__chip:where(.aikit, .aikit *) { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; border-radius: var(--aikit-radius-pill); background: var(--aikit-accent-soft); color: var(--aikit-accent); font-size: 12px; }
 .aikit-activity__chip:where(.aikit, .aikit *) .aikit-btn { width: 20px; height: 20px; color: inherit; }
+.aikit-activity__head-actions:where(.aikit, .aikit *) { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.aikit-activity__matches:where(.aikit, .aikit *) { color: var(--aikit-fg-muted); white-space: nowrap; }
+/* The Filters panel opens past a short list: the card must not clip it. The table keeps the rounded corners. */
+.aikit-activity.aikit-card:where(.aikit, .aikit *),
+.aikit-mcp:where(.aikit, .aikit *) .aikit-activity.aikit-card { overflow: visible; }
+.aikit-activity:where(.aikit, .aikit *) .aikit-mcp-table-wrap { border-radius: 0 0 var(--aikit-radius) var(--aikit-radius); }
+/* Opens from the Filters button at the header's right edge, so it grows leftwards. */
 .aikit-activity__panel:where(.aikit, .aikit *) {
   position: absolute;
   top: calc(100% + 6px);
-  left: 0;
+  right: 0;
   z-index: 5;
   width: 440px;
   max-width: 90vw;
@@ -218,17 +229,6 @@
 .aikit-activity__recent:where(.aikit, .aikit *) li:first-child { border-top: 0; }
 .aikit-activity__recent:where(.aikit, .aikit *) code { padding: 0; background: transparent; font-size: 12px; font-weight: 500; color: var(--aikit-fg); }
 .aikit-activity__when:where(.aikit, .aikit *) { margin-left: auto; white-space: nowrap; }
-
-/* --- diagnostics ------------------------------------------------------------- */
-
-.aikit-diag__list:where(.aikit, .aikit *) { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.aikit-diag__check:where(.aikit, .aikit *) { display: flex; align-items: flex-start; gap: 10px; }
-.aikit-diag__check:where(.aikit, .aikit *) small { display: block; }
-.aikit-diag__status:where(.aikit, .aikit *) { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 20px; height: 20px; border-radius: 50%; background: var(--aikit-fg-faint); color: var(--aikit-bg); font-size: 12px; font-weight: 700; }
-.aikit-diag__status--pass:where(.aikit, .aikit *) { background: var(--aikit-success); }
-.aikit-diag__status--warn:where(.aikit, .aikit *) { background: var(--aikit-warning); }
-.aikit-diag__status--info:where(.aikit, .aikit *) { background: var(--aikit-info); }
-.aikit-diag__status--fail:where(.aikit, .aikit *) { background: var(--aikit-danger); }
 
 /* --- API keys ---------------------------------------------------------------- */
 

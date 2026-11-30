@@ -10,24 +10,25 @@
 .aikit-settings__header:where(.aikit, .aikit *) { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
 .aikit-settings__title-row:where(.aikit, .aikit *) { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 /* The icon sits inside the heading so it takes the heading's colour. */
-.aikit-settings__title:where(.aikit, .aikit *) { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 20px; font-weight: 600; line-height: 1.3; color: var(--aikit-fg); }
+.aikit-settings__title:where(.aikit, .aikit *) { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: var(--aikit-fs-title); font-weight: 600; line-height: 1.3; color: var(--aikit-fg); }
 .aikit-settings__title-icon:where(.aikit, .aikit *) { flex-shrink: 0; color: var(--aikit-accent); }
-.aikit-settings__links:where(.aikit, .aikit *) { display: flex; align-items: center; gap: 16px; font-size: 13px; }
-.aikit-settings__lead:where(.aikit, .aikit *) { margin: 6px 0 12px; max-width: 760px; font-size: 13px; line-height: 1.55; color: var(--aikit-fg-muted); }
+.aikit-settings__links:where(.aikit, .aikit *) { display: flex; align-items: center; gap: 16px; font-size: var(--aikit-fs-lead); }
+.aikit-settings__toolbar:where(.aikit, .aikit *) { display: flex; justify-content: flex-end; margin-top: 12px; }
+.aikit-settings__lead:where(.aikit, .aikit *) { margin: 6px 0 12px; max-width: 760px; font-size: var(--aikit-fs-lead); line-height: 1.55; color: var(--aikit-fg-muted); }
 .aikit-settings__body:where(.aikit, .aikit *) { padding-top: 16px; }
 .aikit-settings__loading:where(.aikit, .aikit *) { display: flex; justify-content: center; padding: 32px 0; }
 
 /* --- cards and rows ---------------------------------------------------------- */
 
 .aikit-settings__card:where(.aikit, .aikit *) { margin-bottom: 16px; overflow: hidden; }
-.aikit-settings__h3:where(.aikit, .aikit *) { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: var(--aikit-fg); }
+.aikit-settings__h3:where(.aikit, .aikit *) { margin: 0 0 4px; font-size: var(--aikit-fs-heading); font-weight: 600; color: var(--aikit-fg); }
 .aikit-settings__h3:where(.aikit, .aikit *) label { cursor: pointer; }
 /* Settings rows: spacing separates them, no rules between. */
 .aikit-settings__row:where(.aikit, .aikit *) { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; }
-.aikit-settings__row:where(.aikit, .aikit *) > .aikit-row__text { font-size: 13px; }
+.aikit-settings__row:where(.aikit, .aikit *) > .aikit-row__text { font-size: var(--aikit-fs-label); }
 .aikit-settings__row:where(.aikit, .aikit *) > .aikit-row__text > span { font-weight: 500; color: var(--aikit-fg); }
 /* Help text stays quiet: smaller and lighter than the label it explains. */
-.aikit-settings:where(.aikit, .aikit *) small { font-size: 12px; line-height: 1.5; color: var(--aikit-fg-muted); }
+.aikit-settings:where(.aikit, .aikit *) small { font-size: var(--aikit-fs-help); line-height: 1.5; color: var(--aikit-fg-muted); }
 .aikit-settings:where(.aikit, .aikit *) .aikit-row__text small { display: block; margin-top: 2px; }
 .aikit-settings__hint:where(.aikit, .aikit *) { display: block; margin-top: 10px; }
 .aikit-settings__rows:where(.aikit, .aikit *) { margin-top: 8px; }
@@ -57,7 +58,7 @@
   border-radius: var(--aikit-radius-sm);
   background: var(--aikit-bg);
   box-shadow: 0 0 0 0 transparent;
-  font-size: 13px;
+  font-size: var(--aikit-fs-label);
   cursor: pointer;
   transition: border-color 0.3s, box-shadow 0.3s, background 0.3s;
 }

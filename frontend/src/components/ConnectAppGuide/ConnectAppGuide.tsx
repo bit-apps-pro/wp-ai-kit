@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAiKit, useFeature, useI18n } from '../../core/context'
 import { useMcpState } from '../../core/hooks/useSettings'
 import type { ActivityPage, AuditEvent } from '../../core/types'
+import { useAdvancedSettings } from '../AdvancedSettings'
 import { useSlots } from '../slots/useSlots'
 import { utcNow } from '../McpSettings/mcpUtils'
-import { clientById, clients as defaultClients, mergeClients, type ClientDefinition, type ClientFlow, type ServerInfo } from './clients'
+import { clientById, clients as defaultClients, isPopularClient, mergeClients, type ClientDefinition, type ClientFlow, type ServerInfo } from './clients'
 
 const POLL_MS = 4000
 const POLL_LIMIT_MS = 5 * 60 * 1000
@@ -34,7 +35,7 @@ export interface ConnectAppGuideProps {
  * manual steps, snippet), then wait for its first call to confirm it works.
  */
 export default function ConnectAppGuide({ server, auth, clients: extraClients, layout = 'stepper', profileUrl, onConnected, serverOn, oauthUnsaved = false, goToConnections }: ConnectAppGuideProps) {
-  const { __ } = useI18n()
+  const { __, sprintf } = useI18n()
   const { Button, TextInput, Tabs } = useSlots()
   const { data: state } = useMcpState()
   const oauthShipped = useFeature('oauth')
@@ -44,6 +45,9 @@ export default function ConnectAppGuide({ server, auth, clients: extraClients, l
   const [step, setStep] = useState(1)
   const [clientId, setClientId] = useState<string | null>(null)
   const [search, setSearch] = useState('')
+  // The short form starts with the popular apps; a search always covers them all.
+  const advanced = useAdvancedSettings()
+  const [showAll, setShowAll] = useState(false)
   const client = clientById(list, clientId)
 
   const oauthOn = !!state?.oauth?.enabled
@@ -64,7 +68,10 @@ export default function ConnectAppGuide({ server, auth, clients: extraClients, l
     return (mode === 'basic' && item.basicEffort) || item.effort
   }
 
-  const visible = list.filter(item => item.name.toLowerCase().includes(search.trim().toLowerCase()))
+  const query = search.trim().toLowerCase()
+  const allShown = advanced || showAll || query !== ''
+  const visible = list.filter(item => (allShown || isPopularClient(item)) && item.name.toLowerCase().includes(query))
+  const hidden = allShown ? 0 : list.length - visible.length
   const steps = [__('Choose app'), __('Add site'), __('Confirm')]
 
   const guide = client && (
@@ -114,12 +121,23 @@ export default function ConnectAppGuide({ server, auth, clients: extraClients, l
           </small>
         </div>
         <ol className="aikit-connect__stepper" aria-label={__('Steps')}>
-          {steps.map((label, index) => (
-            <li key={label} className={['aikit-connect__step', step === index + 1 ? 'aikit-connect__step--active' : ''].join(' ').trim()} aria-current={step === index + 1 ? 'step' : undefined}>
-              <span className="aikit-connect__step-num">{index + 1}</span>
-              {label}
-            </li>
-          ))}
+          {steps.map((label, index) => {
+            const number = index + 1
+            const content = (
+              <>
+                <span className="aikit-connect__step-num">{number}</span>
+                {label}
+              </>
+            )
+            return (
+              <li key={label} className={['aikit-connect__step', step === number ? 'aikit-connect__step--active' : '', number < step ? 'aikit-connect__step--done' : ''].join(' ').trim()} aria-current={step === number ? 'step' : undefined}>
+                {/* A finished step is a way back to it. */}
+                {number < step
+                  ? <button type="button" className="aikit-connect__step-btn" onClick={() => setStep(number)}>{content}</button>
+                  : content}
+              </li>
+            )
+          })}
         </ol>
       </div>
       <div className="aikit-card__body">
@@ -141,6 +159,11 @@ export default function ConnectAppGuide({ server, auth, clients: extraClients, l
                 </Button>
               ))}
             </div>
+            {hidden > 0 && (
+              <Button variant="ghost" size="sm" className="aikit-connect__show-all" onClick={() => setShowAll(true)}>
+                {sprintf(__('Show all apps (%d more)'), hidden)}
+              </Button>
+            )}
           </>
         )}
 
@@ -290,7 +313,7 @@ function ConfirmStep({ client, onConnected }: { client: ClientDefinition, onConn
     <p className={['aikit-notice', timedOut ? 'aikit-notice--warn' : 'aikit-notice--info', 'aikit-connect__notice'].join(' ')}>
       {!timedOut && <Spinner size="sm" />}
       {timedOut
-        ? __('No call arrived in five minutes. Check the steps again, or look at Diagnostics.')
+        ? __('No call arrived in five minutes. Check the steps again.')
         : sprintf(__('Waiting for the first call from %s… Ask it what it can do with this site.'), client.name)}
     </p>
   )
