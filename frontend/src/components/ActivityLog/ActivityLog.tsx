@@ -359,8 +359,8 @@ function FilterPanel({ filters, setFilter, clearAll, close, options, toolTitle, 
         </label>
       </div>
       <div className="aikit-activity__panel-foot">
-        <small className="aikit-muted">{__('Tip: click a tool, app, record or user in the list to filter by it.')}</small>
-        <span>
+        <small className="aikit-muted aikit-activity__panel-tip">{__('Tip: click a tool, app, record or user in the list to filter by it.')}</small>
+        <span className="aikit-activity__panel-actions">
           <Button variant="ghost" size="sm" onClick={clearAll}>{__('Clear all')}</Button>
           <Button size="sm" onClick={close}>{__('Done')}</Button>
         </span>

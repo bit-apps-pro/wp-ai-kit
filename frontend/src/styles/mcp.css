@@ -211,8 +211,10 @@
   box-shadow: var(--aikit-shadow-pop);
 }
 .aikit-activity__panel-grid:where(.aikit, .aikit *) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 12px; }
-.aikit-activity__panel-foot:where(.aikit, .aikit *) { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--aikit-border); }
+.aikit-activity__panel-foot:where(.aikit, .aikit *) { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; padding: 8px 12px; border-top: 1px solid var(--aikit-border); }
 .aikit-activity__panel-foot:where(.aikit, .aikit *) small { font-size: 11px; }
+.aikit-activity__panel-tip:where(.aikit, .aikit *) { flex: 1 1 180px; min-width: 0; }
+.aikit-activity__panel-actions:where(.aikit, .aikit *) { display: flex; align-items: center; gap: 8px; flex-shrink: 0; margin-left: auto; }
 .aikit-activity__field:where(.aikit, .aikit *) { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .aikit-activity__field:where(.aikit, .aikit *) > span { font-size: 11px; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; color: var(--aikit-fg-muted); }
 /* A row value that filters the list when clicked. */
