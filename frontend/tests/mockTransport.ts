@@ -119,7 +119,7 @@ export function createMockTransport(options: MockOptions = {}): MockTransport {
   }
 
   const mcpState: McpState = {
-    settings: { enabled: true, access_level: 'write', disabled_tools: [], confirm_destructive: true, allow_personal_data: false, api_keys: true, oauth: true, expose_on_default_server: false, abilities_in_rest: false, calls_per_minute: 120, writes_per_minute: 30, audit_retention_days: 90 },
+    settings: { enabled: true, access_level: 'write', disabled_tools: [], confirm_destructive: true, allow_personal_data: false, api_keys: true, oauth: true, expose_on_default_server: false, abilities_in_rest: true, calls_per_minute: 120, writes_per_minute: 30, audit_retention_days: 90 },
     forced_off: { mcp: false, ai: false },
     endpoint: 'https://example.test/wp-json/bit-demo/v1/mcp',
     tools: sampleTools,

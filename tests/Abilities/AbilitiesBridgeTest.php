@@ -36,7 +36,7 @@ final class AbilitiesBridgeTest extends TestCase
         if (class_exists('WP\MCP\Core\McpAdapter')) {
             self::markTestSkipped('The adapter stub from another test is loaded.');
         }
-        $this->bootWith(['enabled' => true]);
+        $this->bootWith(['enabled' => true, 'abilities_in_rest' => false]);
         do_action('wp_abilities_api_categories_init');
         do_action('wp_abilities_api_init');
 
@@ -48,11 +48,21 @@ final class AbilitiesBridgeTest extends TestCase
         if (!class_exists('WP\MCP\Core\McpAdapter')) {
             eval('namespace WP\MCP\Core; class McpAdapter {}');
         }
-        $this->bootWith(['enabled' => true]);
+        $this->bootWith(['enabled' => true, 'abilities_in_rest' => false]);
         do_action('wp_abilities_api_init');
 
         self::assertArrayHasKey('bit-demo/list-forms', \AiKitAbilities::$abilities);
         self::assertFalse(\AiKitAbilities::$abilities['bit-demo/list-forms']['meta']['show_in_rest'], 'mirrored for the adapter, not offered over REST');
+    }
+
+    public function testASiteThatNeverChoseOffersTheToolsAsAbilities(): void
+    {
+        $this->bootWith(['enabled' => true]);
+        do_action('wp_abilities_api_categories_init');
+        do_action('wp_abilities_api_init');
+
+        self::assertArrayHasKey('bit-demo/list-forms', \AiKitAbilities::$abilities, 'on by default while the MCP server is on');
+        self::assertTrue(\AiKitAbilities::$abilities['bit-demo/list-forms']['meta']['show_in_rest']);
     }
 
     public function testNonDestructiveToolsBecomeAbilities(): void
