@@ -726,7 +726,8 @@ final class Kit
     public function abilities(): AbilitiesBridge
     {
         if (null === $this->abilities) {
-            $settings = $this->features->settings(FeatureFlags::MCP_SERVER);
+            // Over McpSettings::DEFAULTS: a site that never saved its MCP settings gets the default.
+            $settings = $this->mcpSettings()->read();
             $this->abilities = new AbilitiesBridge($this->context, $this->registry(), $this->runner(), [
                 'expose_on_default_server' => !empty($settings['expose_on_default_server']),
                 'show_in_rest'             => !empty($settings['abilities_in_rest']),

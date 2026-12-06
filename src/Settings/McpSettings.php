@@ -24,7 +24,7 @@ final class McpSettings
         'api_keys'                 => false,
         'oauth'                    => true,
         'expose_on_default_server' => false,
-        'abilities_in_rest'        => false,
+        'abilities_in_rest'        => true,
         'calls_per_minute'         => 120,
         'writes_per_minute'        => 30,
         'audit_retention_days'     => 90,
