@@ -6,6 +6,14 @@ All notable changes to this package. The format follows
 
 ## [Unreleased]
 
+## [2.0.2] - 2026-12-06
+
+### Changed
+- "Offer the tools as WordPress abilities" (`abilities_in_rest`) is on by default. It applies only while the MCP
+  server is on, on WordPress 6.9 or newer, and only to sites that never saved their MCP settings; a saved choice is
+  kept. While on, the read and write tools are listed under `/wp-json/wp-abilities/v1` for signed-in users with
+  access (the tools that cannot be undone are not mirrored), and the plugin's tools load on every REST request.
+
 ## [2.0.1] - 2026-11-30
 
 ### Changed
