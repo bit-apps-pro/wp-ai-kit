@@ -22,10 +22,19 @@ final class McpServerOptions
 
     public const KIT_METHODS = ['initialize', 'ping', 'tools/list', 'tools/call', 'resources/list', 'resources/templates/list', 'prompts/list', 'logging/setLevel'];
 
+    /** The `server/discover` capabilities when none are given: no list ever changes. */
+    public const DISCOVER_CAPABILITIES = [
+        'prompts'   => ['listChanged' => false],
+        'resources' => ['listChanged' => false],
+        'tools'     => ['listChanged' => false],
+    ];
+
+    public const SERVER_DISCOVER = 'server/discover';
+
     private const BATCH_REFUSED_BY_REVISION_MESSAGE = 'JSON-RPC batches are not supported in this protocol version.';
 
-    /** Methods a host may switch on; the two reads always answer "not found". */
-    private const KNOWN_METHODS = [...self::KIT_METHODS, 'resources/read', 'prompts/get'];
+    /** Methods a host may switch on; the two reads always answer "not found", and `server/discover` needs a revision selector. */
+    private const KNOWN_METHODS = [...self::KIT_METHODS, 'resources/read', 'prompts/get', self::SERVER_DISCOVER];
 
     /** @var list<string> */
     private array $legacyEcho;
@@ -37,17 +46,18 @@ final class McpServerOptions
     private array $unlistedMethods;
 
     /**
-     * @param null|array<string, mixed>        $serverInfo       the `serverInfo` object as sent; null builds it from the plugin context
-     * @param null|string                      $instructions     sent verbatim; null is the plugin's text plus the untrusted-data guidance
-     * @param null|array<string, mixed>        $capabilities     sent as given; null is the kit's capabilities
-     * @param list<string>                     $supported        revisions the server serves
-     * @param null|list<string>                $legacyEcho       revisions echoed at `initialize`; null echoes every supported one
-     * @param string                           $counterOffer     answer to an `initialize` for any other revision
-     * @param string                           $batches          `BATCHES_NEVER` or `BATCHES_UP_TO_2025_03_26`
-     * @param null|array<string, list<string>> $methods          methods answered per supported revision; null gives every revision the kit's methods
-     * @param null|McpHostCodecInterface       $codec            the host's decoder, validator and result projection (host mode only); null keeps the kit's
-     * @param null|RevisionSelector            $revisionSelector chooses each message's revision from its `_meta` and headers; null keeps the transport's
-     * @param null|McpInitStoreInterface       $initStore        keeps 2025 `initialize` params for later requests (needs `revisionSelector`); null keeps none
+     * @param null|array<string, mixed>        $serverInfo           the `serverInfo` object as sent; null builds it from the plugin context
+     * @param null|string                      $instructions         sent verbatim; null is the plugin's text plus the untrusted-data guidance
+     * @param null|array<string, mixed>        $capabilities         sent as given; null is the kit's capabilities
+     * @param list<string>                     $supported            revisions the server serves
+     * @param null|list<string>                $legacyEcho           revisions echoed at `initialize`; null echoes every supported one
+     * @param string                           $counterOffer         answer to an `initialize` for any other revision
+     * @param string                           $batches              `BATCHES_NEVER` or `BATCHES_UP_TO_2025_03_26`
+     * @param null|array<string, list<string>> $methods              methods answered per supported revision; null gives every revision the kit's methods
+     * @param null|McpHostCodecInterface       $codec                the host's decoder, validator and result projection (host mode only); null keeps the kit's
+     * @param null|RevisionSelector            $revisionSelector     chooses each message's revision from its `_meta` and headers; null keeps the transport's
+     * @param null|McpInitStoreInterface       $initStore            keeps 2025 `initialize` params for later requests (needs `revisionSelector`); null keeps none
+     * @param null|array<string, mixed>        $discoverCapabilities the `server/discover` capabilities as sent; null is `DISCOVER_CAPABILITIES`
      */
     public function __construct(
         private ?array $serverInfo = null,
@@ -60,7 +70,8 @@ final class McpServerOptions
         ?array $methods = null,
         private ?McpHostCodecInterface $codec = null,
         private ?RevisionSelector $revisionSelector = null,
-        private ?McpInitStoreInterface $initStore = null
+        private ?McpInitStoreInterface $initStore = null,
+        private ?array $discoverCapabilities = null
     ) {
         $this->legacyEcho = $legacyEcho ?? $supported;
         $this->methods = $methods ?? array_fill_keys($supported, self::KIT_METHODS);
@@ -107,6 +118,12 @@ final class McpServerOptions
     public function initStore(): ?McpInitStoreInterface
     {
         return $this->initStore;
+    }
+
+    /** @return array<string, mixed> */
+    public function discoverCapabilities(): array
+    {
+        return $this->discoverCapabilities ?? self::DISCOVER_CAPABILITIES;
     }
 
     public function supports(string $revision): bool
@@ -182,6 +199,10 @@ final class McpServerOptions
             $unknown = array_diff($methods, self::KNOWN_METHODS);
             if ([] !== $unknown) {
                 throw new \InvalidArgumentException("Unknown methods for {$revision}: " . implode(', ', $unknown));
+            }
+
+            if (null === $this->revisionSelector && \in_array(self::SERVER_DISCOVER, $methods, true)) {
+                throw new \InvalidArgumentException('server/discover needs a revision selector.');
             }
         }
     }

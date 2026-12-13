@@ -39,6 +39,8 @@ interface McpHostCodecInterface
     /**
      * The result as it is sent; an empty array is sent as `{}`, since an MCP result is always an object.
      *
+     * With a `revisionSelector`, `$result` already carries the `ResultDecorator` fields of its revision.
+     *
      * @param array<string, mixed> $result
      *
      * @return array<string, mixed>

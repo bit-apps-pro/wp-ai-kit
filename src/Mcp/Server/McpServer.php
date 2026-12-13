@@ -17,7 +17,9 @@ use BitApps\AiKit\Tools\ToolRunner;
  * are JSON-RPC errors.
  *
  * Built with a `ToolRunner`, the kit owns the tools. Built with `forHost()`, a
- * host plugin lists and runs them and the kit sends its output as given.
+ * host plugin lists and runs them and the kit sends its output as given. With a
+ * `revisionSelector`, a host may answer `server/discover` and every result is
+ * shaped for its revision by `ResultDecorator`.
  */
 final class McpServer
 {
@@ -59,6 +61,9 @@ final class McpServer
 
     private McpServerOptions $options;
 
+    /** Shapes results per revision; set only with a revision selector. */
+    private ?ResultDecorator $decorator = null;
+
     /**
      * @param McpHostInterface|ToolRunner $runner  the kit's runner, or a host (prefer `forHost()`)
      * @param null|McpServerOptions       $options null is `McpServerOptions::defaults()`
@@ -82,6 +87,10 @@ final class McpServer
 
         if (null === $this->host && null !== $this->options->initStore()) {
             throw new \InvalidArgumentException('An init store needs a host server: use McpServer::forHost().');
+        }
+
+        if (null !== $this->options->revisionSelector()) {
+            $this->decorator = $this->resultDecorator();
         }
     }
 
@@ -314,6 +323,7 @@ final class McpServer
             'resources/read'           => $this->resourceNotFound($id, $params, $revision),
             'prompts/list'             => $this->finish($id, $method, $revision, ['prompts' => []]),
             'prompts/get'              => $this->promptNotFound($id, $params),
+            'server/discover'          => $this->finish($id, $method, $revision, $this->discover()),
             default                    => JsonRpc::error($id, JsonRpc::METHOD_NOT_FOUND, "Method not found: {$method}"),
         };
     }
@@ -396,6 +406,35 @@ final class McpServer
         ];
     }
 
+    /**
+     * The `server/discover` result: the selector's revisions, the discover capabilities and the instructions.
+     *
+     * @return array<string, mixed>
+     */
+    private function discover(): array
+    {
+        $selector = $this->options->revisionSelector();
+        if (null === $selector) {
+            throw new \LogicException('server/discover needs a revision selector.');
+        }
+
+        return [
+            'supportedVersions' => $selector->supported(),
+            'capabilities'      => $this->options->discoverCapabilities(),
+            'instructions'      => $this->options->instructions() ?? $this->instructions(),
+        ];
+    }
+
+    /** The decorator that names this server by its `serverInfo` name and version. */
+    private function resultDecorator(): ResultDecorator
+    {
+        $serverInfo = $this->options->serverInfo() ?? [];
+        $name = $serverInfo['name'] ?? $this->context->slug();
+        $version = $serverInfo['version'] ?? $this->context->version();
+
+        return new ResultDecorator((string) $name, (string) $version);
+    }
+
     /** The plugin's instructions followed by the untrusted-data guidance. */
     private function instructions(): string
     {
@@ -405,7 +444,7 @@ final class McpServer
     }
 
     /**
-     * The one path that turns a result into its JSON-RPC response, through the host codec's projection if set.
+     * The one path that turns a result into its JSON-RPC response, through the revision's decoration and the host codec's projection if set.
      *
      * @param mixed                       $id
      * @param array<string, mixed>|object $result
@@ -414,6 +453,7 @@ final class McpServer
      */
     private function finish($id, string $method, string $revision, $result): array
     {
+        $result = $this->decorator?->decorate($method, $revision, $result) ?? $result;
         $codec = $this->options->codec();
         if (null !== $codec) {
             $projected = $codec->projectResult($method, $revision, (array) $result);
