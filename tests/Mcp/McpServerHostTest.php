@@ -129,11 +129,11 @@ final class McpServerHostTest extends TestCase
         self::assertNull($this->host->scope);
     }
 
-    /** A tools/call notification still runs the host but sends nothing. */
+    /** A tools/call notification is dropped before the host is asked. */
     public function testToolsCallNotificationSendsNothing(): void
     {
         self::assertNull($this->send(['method' => 'tools/call', 'params' => ['name' => 'x']]));
-        self::assertNull($this->host->scope->id());
+        self::assertNull($this->host->scope);
     }
 
     /** Methods other than the tool methods keep the kit answers. */

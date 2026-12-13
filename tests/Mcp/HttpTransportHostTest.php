@@ -48,6 +48,7 @@ final class HttpTransportHostTest extends TestCase
         self::assertSame(200, $response->get_status());
         self::assertSame(5, $this->host->scope->toolContext()->userId());
         self::assertSame(ToolContext::CHANNEL_MCP, $this->host->scope->toolContext()->channel());
+        self::assertNull($this->host->scope->toolContext()->clientRef());
     }
 
     /** The response carries no header: no Cache-Control, no challenge. */
@@ -77,23 +78,35 @@ final class HttpTransportHostTest extends TestCase
     {
         $parse = $this->transport->handle($this->request('{nope'));
         $version = $this->transport->handle($this->request('{"jsonrpc":"2.0","id":1,"method":"ping"}', ['mcp-protocol-version' => '1999-01-01']));
+        $parseWithRevision = $this->transport->handle($this->request('{nope', ['mcp-protocol-version' => '2025-06-18']));
 
         self::assertSame(418, $parse->get_status());
         self::assertSame(JsonRpc::PARSE_ERROR, $parse->get_data()['error']['code']);
         self::assertSame(418, $version->get_status());
-        self::assertSame([null, null], array_column($this->statusCalls, 1));
+        self::assertSame(418, $parseWithRevision->get_status());
+        self::assertSame([null, '1999-01-01', '2025-06-18'], array_column($this->statusCalls, 1));
+    }
+
+    /** A batch under a revision without batches is refused with the status the map gives. */
+    public function testBatchRefusalStatusComesFromTheMap(): void
+    {
+        $response = $this->transport->handle($this->request('[{"jsonrpc":"2.0","id":1,"method":"ping"}]', ['mcp-protocol-version' => '2025-06-18']));
+
+        self::assertSame(418, $response->get_status());
+        self::assertSame(JsonRpc::INVALID_REQUEST, $response->get_data()['error']['code']);
+        self::assertSame(['2025-06-18'], array_column($this->statusCalls, 1));
     }
 
     /** A batch is answered with an array and the highest mapped status. */
     public function testBatchUsesTheHighestStatus(): void
     {
-        $response = $this->transport->handle($this->request('[{"jsonrpc":"2.0","id":1,"method":"ping"},{"jsonrpc":"2.0","id":2,"method":"nope"}]'));
+        $response = $this->transport->handle($this->request('[{"jsonrpc":"2.0","id":2,"method":"nope"},{"jsonrpc":"2.0","id":1,"method":"ping"}]'));
 
         self::assertSame(418, $response->get_status());
         self::assertCount(2, $response->get_data());
     }
 
-    /** Notifications are 202 with a null body and the map is not asked. */
+    /** Notifications are 202 with a null body, never reach the host's tools and the map is not asked. */
     public function testNotificationsAre202WithoutBody(): void
     {
         $response = $this->transport->handle($this->request('{"jsonrpc":"2.0","method":"notifications/initialized"}'));
@@ -103,19 +116,26 @@ final class HttpTransportHostTest extends TestCase
         self::assertNull($response->get_data());
         self::assertSame(202, $call->get_status());
         self::assertNull($call->get_data());
+        self::assertNull($this->host->scope);
         self::assertSame([], $this->statusCalls);
     }
 
-    /** The host sees the revision the client sent, and can tell a notification from `id: null`. */
-    public function testScopeCarriesTheRevisionAndNotificationFlag(): void
+    /** The host sees the revision the client sent, and a call with `id: null` still runs. */
+    public function testScopeCarriesTheRevision(): void
     {
         $this->transport->handle($this->request('{"jsonrpc":"2.0","id":null,"method":"tools/call","params":{"name":"x"}}', ['mcp-protocol-version' => '2025-06-18']));
         self::assertSame('2025-06-18', $this->host->scope->revision());
-        self::assertFalse($this->host->scope->isNotification());
 
-        $this->transport->handle($this->request('{"jsonrpc":"2.0","method":"tools/call","params":{"name":"x"}}'));
+        $this->transport->handle($this->request('{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"x"}}'));
         self::assertSame(McpServer::LATEST_PROTOCOL, $this->host->scope->revision());
-        self::assertTrue($this->host->scope->isNotification());
+    }
+
+    /** A host owns its route: the kit's `registerRoutes()` refuses. */
+    public function testHostModeRefusesToRegisterKitRoutes(): void
+    {
+        $this->expectException(\LogicException::class);
+
+        $this->transport->registerRoutes();
     }
 
     /** A transport without a map keeps the kit's authentication, headers and statuses. */

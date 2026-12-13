@@ -100,7 +100,7 @@ final class McpServer
             return $isNotification ? null : JsonRpc::error($id, JsonRpc::INVALID_REQUEST, 'Invalid Request');
         }
 
-        if (str_starts_with($method, 'notifications/')) {
+        if (str_starts_with($method, 'notifications/') || ($isNotification && null !== $this->host)) {
             return null;
         }
 
@@ -108,7 +108,7 @@ final class McpServer
         $params = \is_array($message['params'] ?? null) ? $message['params'] : [];
 
         $response = $this->options->answers($method, $revision)
-            ? $this->dispatch($method, $id, $params, $call, $revision, $isNotification)
+            ? $this->dispatch($method, $id, $params, $call, $revision)
             : JsonRpc::error($id, JsonRpc::METHOD_NOT_FOUND, "Method not found: {$method}");
 
         return $isNotification ? null : $response;
@@ -132,13 +132,13 @@ final class McpServer
      *
      * @return array<string, mixed>
      */
-    private function dispatch(string $method, $id, array $params, ToolContext $call, string $revision, bool $isNotification): array
+    private function dispatch(string $method, $id, array $params, ToolContext $call, string $revision): array
     {
         return match ($method) {
             'initialize'               => $this->finish($id, $this->initialize($params)),
             'ping', 'logging/setLevel' => $this->finish($id, new \stdClass()),
             'tools/list'               => $this->finish($id, ['tools' => $this->listTools($call)]),
-            'tools/call'               => $this->callTool($id, $params, $call, $revision, $isNotification),
+            'tools/call'               => $this->callTool($id, $params, $call, $revision),
             'resources/list'           => $this->finish($id, ['resources' => []]),
             'resources/templates/list' => $this->finish($id, ['resourceTemplates' => []]),
             'resources/read'           => $this->resourceNotFound($id, $params, $revision),
@@ -265,7 +265,7 @@ final class McpServer
      *
      * @return array<string, mixed>
      */
-    private function callTool($id, array $params, ToolContext $call, string $revision, bool $isNotification): array
+    private function callTool($id, array $params, ToolContext $call, string $revision): array
     {
         $name = $params['name'] ?? null;
         if (!\is_string($name) || '' === $name) {
@@ -278,7 +278,7 @@ final class McpServer
         }
 
         if (null !== $this->host) {
-            $scope = new McpCallScope($id, $revision, 'tools/call', $call, fn ($scopeId, array $result): array => $this->finish($scopeId, $result), $isNotification);
+            $scope = new McpCallScope($id, $revision, 'tools/call', $call, fn ($scopeId, array $result): array => $this->finish($scopeId, $result));
 
             return $this->host->call($name, $arguments ?? [], $scope)->toResponse($scope);
         }

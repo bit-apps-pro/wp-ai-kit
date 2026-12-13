@@ -33,6 +33,9 @@ final class McpServerOptions
     /** @var array<string, list<string>> */
     private array $methods;
 
+    /** @var list<string> methods answered for a revision outside `supported` */
+    private array $unlistedMethods;
+
     /**
      * @param null|array<string, mixed>        $serverInfo   the `serverInfo` object as sent; null builds it from the plugin context
      * @param null|string                      $instructions sent verbatim; null is the plugin's text plus the untrusted-data guidance
@@ -55,6 +58,7 @@ final class McpServerOptions
     ) {
         $this->legacyEcho = $legacyEcho ?? $supported;
         $this->methods = $methods ?? array_fill_keys($supported, self::KIT_METHODS);
+        $this->unlistedMethods = null === $methods ? self::KIT_METHODS : [];
         $this->assertConsistent();
     }
 
@@ -94,7 +98,7 @@ final class McpServerOptions
 
     public function answers(string $method, string $revision): bool
     {
-        return \in_array($method, $this->methods[$revision] ?? [], true);
+        return \in_array($method, $this->methods[$revision] ?? $this->unlistedMethods, true);
     }
 
     /** Whether a batch is accepted when the request names this protocol revision (null or '' when it names none). */

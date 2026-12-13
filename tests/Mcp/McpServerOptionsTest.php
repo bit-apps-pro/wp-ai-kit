@@ -127,6 +127,24 @@ final class McpServerOptionsTest extends TestCase
         }
     }
 
+    /** With default options a direct call for any revision answers the kit's methods, as 2.0.2 did. */
+    public function testDefaultOptionsAnswerKitMethodsForAnUnlistedRevision(): void
+    {
+        $server = McpServer::forHost($this->context(), new NullHost());
+
+        $response = $server->handle(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'ping'], $this->call, '2099-01-01');
+
+        self::assertSame('{"jsonrpc":"2.0","id":1,"result":{}}', wp_json_encode($response));
+    }
+
+    /** Explicit method sets stay strict: an unlisted revision answers nothing. */
+    public function testExplicitMethodSetsAnswerNothingForAnUnlistedRevision(): void
+    {
+        $response = $this->server($this->adapterOptions())->handle(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'ping'], $this->call, '2099-01-01');
+
+        self::assertSame(JsonRpc::METHOD_NOT_FOUND, $response['error']['code']);
+    }
+
     /** `ping` and `logging/setLevel` still answer `{}` and never `[]`. */
     public function testPingResultStaysAnObject(): void
     {

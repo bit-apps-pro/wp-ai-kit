@@ -72,7 +72,7 @@ final class HttpTransport
     public static function forHost(PluginContext $context, McpServer $server, callable $statusFor): self
     {
         $transport = new self($context, $server);
-        $transport->statusFor = $statusFor(...);
+        $transport->statusFor = \Closure::fromCallable($statusFor);
 
         return $transport;
     }
@@ -80,6 +80,10 @@ final class HttpTransport
     /** Called on rest_api_init. */
     public function registerRoutes(): void
     {
+        if (null !== $this->statusFor) {
+            throw new \LogicException('A host-mode transport has no kit route: the host registers its own.');
+        }
+
         self::registerLazily($this->context->restNamespace(), fn (): self => $this);
     }
 
@@ -179,7 +183,7 @@ final class HttpTransport
         $options = $this->server->options();
         $version = (string) $request->get_header('mcp-protocol-version');
         if ('' !== $version && !$options->supports($version)) {
-            return $this->refusal(JsonRpc::error(null, JsonRpc::INVALID_REQUEST, "Unsupported MCP-Protocol-Version: {$version}"), null);
+            return $this->refusal(JsonRpc::error(null, JsonRpc::INVALID_REQUEST, "Unsupported MCP-Protocol-Version: {$version}"), $version);
         }
 
         $revision = '' === $version ? null : $version;
