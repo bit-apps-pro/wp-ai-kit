@@ -92,11 +92,65 @@ final class McpHostCodecTest extends TestCase
             ['jsonrpc' => '2.0', 'id' => 2, 'method' => 'ping'],
         ];
 
-        $batch = $this->transport->handle($this->request('ignored'));
-        $refused = $this->transport->handle($this->request('ignored', ['mcp-protocol-version' => '2025-06-18']));
+        $batch = $this->transport->handle($this->request('[{}]'));
+        $refused = $this->transport->handle($this->request('[{}]', ['mcp-protocol-version' => '2025-06-18']));
 
         self::assertSame([1, 2], array_column($batch->get_data(), 'id'));
         self::assertSame(JsonRpc::INVALID_REQUEST, $refused->get_data()['error']['code']);
+    }
+
+    /** An object with the key "0" is one invalid message, never a batch. */
+    public function testObjectWithZeroKeyIsNotABatch(): void
+    {
+        $this->codec->decoded = [0 => ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => 'a']]];
+
+        $response = $this->transport->handle($this->request('{"0":{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"a"}}}'));
+
+        self::assertNull($this->host->calledName);
+        self::assertNull($response->get_data());
+    }
+
+    /** A codec that decodes to an empty array gets Invalid Request, not 202. */
+    public function testEmptyDecodedArrayIsInvalidRequest(): void
+    {
+        foreach (['[]', '{}'] as $body) {
+            $this->codec->decoded = [];
+
+            $response = $this->transport->handle($this->request($body));
+
+            self::assertSame(JsonRpc::INVALID_REQUEST, $response->get_data()['error']['code'], $body);
+            self::assertSame(422, $response->get_status(), $body);
+        }
+    }
+
+    /** A batch of 20 is framed; 21 is refused. */
+    public function testBatchLimitIsTwenty(): void
+    {
+        $message = ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'ping'];
+
+        $this->codec->decoded = array_fill(0, 20, $message);
+        $ok = $this->transport->handle($this->request('[' . implode(',', array_fill(0, 20, '{}')) . ']'));
+        $this->codec->decoded = array_fill(0, 21, $message);
+        $refused = $this->transport->handle($this->request('[' . implode(',', array_fill(0, 21, '{}')) . ']'));
+
+        self::assertCount(20, $ok->get_data());
+        self::assertSame(JsonRpc::INVALID_REQUEST, $refused->get_data()['error']['code']);
+    }
+
+    /** The kit decoder frames representative bodies as 2.0.2 did. */
+    public function testKitDecoderFramingIsUnchanged(): void
+    {
+        $single = '{"jsonrpc":"2.0","id":1,"method":"ping"}';
+        $message = ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'ping'];
+
+        self::assertSame(['ok' => true, 'batch' => false, 'messages' => [$message], 'error' => null], JsonRpc::decode($single));
+        self::assertSame(['ok' => true, 'batch' => true, 'messages' => [$message, $message], 'error' => null], JsonRpc::decode(" [{$single},{$single}]"));
+        self::assertFalse(JsonRpc::decode('{"0":' . $single . '}')['batch']);
+        self::assertSame(JsonRpc::PARSE_ERROR, JsonRpc::decode('{')['error']['error']['code']);
+        self::assertSame(JsonRpc::INVALID_REQUEST, JsonRpc::decode('[]')['error']['error']['code']);
+        self::assertSame(JsonRpc::INVALID_REQUEST, JsonRpc::decode('3')['error']['error']['code']);
+        self::assertSame('At most 20 messages per batch.', JsonRpc::decode('[' . implode(',', array_fill(0, 21, $single)) . ']')['error']['error']['message']);
+        self::assertTrue(JsonRpc::decode('[' . implode(',', array_fill(0, 20, $single)) . ']')['ok']);
     }
 
     /** validate() runs once per request, before routing, with the method, params and revision. */

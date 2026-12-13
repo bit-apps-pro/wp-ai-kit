@@ -262,17 +262,11 @@ final class HttpTransport
             return ['ok' => false, 'batch' => false, 'messages' => [], 'error' => $decoded->errorResponse(null)];
         }
 
-        return JsonRpc::frame($decoded, self::isList($decoded));
-    }
+        if ([] === $decoded) {
+            return ['ok' => false, 'batch' => false, 'messages' => [], 'error' => JsonRpc::error(null, JsonRpc::INVALID_REQUEST, 'Invalid Request')];
+        }
 
-    /**
-     * Whether a decoded value is a non-empty JSON list (a batch), not one message.
-     *
-     * @param array<int|string, mixed> $decoded
-     */
-    private static function isList(array $decoded): bool
-    {
-        return [] !== $decoded && array_keys($decoded) === range(0, \count($decoded) - 1);
+        return JsonRpc::frame($decoded, str_starts_with(ltrim($body), '['));
     }
 
     /** @param \WP_REST_Request $request */
