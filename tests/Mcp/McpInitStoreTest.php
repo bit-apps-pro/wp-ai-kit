@@ -2,8 +2,10 @@
 
 namespace BitApps\AiKit\Tests\Mcp;
 
+use BitApps\AiKit\Kit;
 use BitApps\AiKit\Mcp\Server\JsonRpc;
 use BitApps\AiKit\Mcp\Server\McpCallScope;
+use BitApps\AiKit\Mcp\Server\McpHostCodecInterface;
 use BitApps\AiKit\Mcp\Server\McpHostInterface;
 use BitApps\AiKit\Mcp\Server\McpHostReply;
 use BitApps\AiKit\Mcp\Server\McpInitRecord;
@@ -79,6 +81,40 @@ final class McpInitStoreTest extends TestCase
         self::assertSame([], $this->store->remembered);
     }
 
+    /** An `initialize` refused by the host codec is not remembered (W-291: the earlier params stay). */
+    public function testInitializeRefusedByTheCodecIsNotRemembered(): void
+    {
+        $codec = new RefusingInitializeCodec();
+
+        $response = $this->serverWith($this->store, $codec)->handle($this->initialize(), $this->call);
+
+        self::assertSame(JsonRpc::INVALID_PARAMS, $response['error']['code']);
+        self::assertSame(1, $codec->validations);
+        self::assertSame([], $this->store->remembered);
+    }
+
+    /** An `initialize` the revision does not answer gets method-not-found and is not remembered. */
+    public function testInitializeWithoutAMethodEntryIsNotRemembered(): void
+    {
+        $response = $this->serverWith($this->store, null, ['2026-07-28' => ['tools/list'], '2025-11-25' => ['tools/list'], '2025-06-18' => ['tools/list'], '2024-11-05' => ['tools/list']])->handle($this->initialize(), $this->call);
+
+        self::assertSame(JsonRpc::METHOD_NOT_FOUND, $response['error']['code']);
+        self::assertSame([], $this->store->remembered);
+    }
+
+    /** A 2026 message shaped like `initialize` is never remembered, even when the host lists the method for 2026. */
+    public function testA2026InitializeIsNeverRemembered(): void
+    {
+        $methods = ['2026-07-28' => ['initialize'], '2025-11-25' => ['initialize'], '2025-06-18' => ['initialize'], '2024-11-05' => ['initialize']];
+        $params = self::CLIENT_PARAMS + ['_meta' => self::META_2026 + ['io.modelcontextprotocol/clientCapabilities' => new \stdClass()]];
+
+        $response = $this->serverWith($this->store, null, $methods)->handle($this->message('initialize', $params), $this->call);
+
+        self::assertArrayHasKey('result', $response);
+        self::assertSame([], $this->store->remembered);
+        self::assertSame(0, $this->store->recalls);
+    }
+
     /** Every 2025 message but `initialize` recalls the record once, notifications included. */
     public function testEach2025NonInitializeMessageRecallsOnce(): void
     {
@@ -122,8 +158,13 @@ final class McpInitStoreTest extends TestCase
         self::assertSame([], $this->host->scope->clientParams());
 
         $this->store->record = new McpInitRecord(null, self::CLIENT_PARAMS);
-        $server->handle($this->message('tools/call', ['name' => 'x']), $this->call, null, [McpServer::METADATA_HEADERS => ['mcp-protocol-version' => '2026-07-28']]);
+        $this->host->scope = null;
+        $recallsBefore = $this->store->recalls;
+        $server->handle($this->message('tools/call', ['name' => 'x', '_meta' => self::META_2026 + ['io.modelcontextprotocol/clientCapabilities' => new \stdClass()]]), $this->call);
+
+        self::assertNotNull($this->host->scope);
         self::assertSame([], $this->host->scope->clientParams());
+        self::assertSame($recallsBefore, $this->store->recalls);
     }
 
     /** The record gives its session id and params back unchanged. */
@@ -190,14 +231,22 @@ final class McpInitStoreTest extends TestCase
         new McpServerOptions(initStore: $this->store);
     }
 
+    /** An init store needs a host server, like the codec and the selector. */
+    public function testAStoreNeedsAHostServer(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        new McpServer($this->context(), Kit::boot($this->context())->runner(), new McpServerOptions(revisionSelector: new RevisionSelector(), initStore: $this->store));
+    }
+
     /** A host server with adapter-like options and the test store. */
     private function server(): McpServer
     {
         return $this->serverWith($this->store);
     }
 
-    /** A host server with adapter-like options and the given store, if any. */
-    private function serverWith(?McpInitStoreInterface $store): McpServer
+    /** A host server with adapter-like options, the given store, and optionally a codec and method lists. */
+    private function serverWith(?McpInitStoreInterface $store, ?McpHostCodecInterface $codec = null, ?array $methods = null): McpServer
     {
         $legacy = ['initialize', 'ping', 'tools/list', 'tools/call'];
 
@@ -205,7 +254,8 @@ final class McpInitStoreTest extends TestCase
             supported: ['2026-07-28', '2025-11-25', '2025-06-18', '2024-11-05'],
             counterOffer: '2025-11-25',
             batches: McpServerOptions::BATCHES_NEVER,
-            methods: ['2026-07-28' => ['tools/list', 'tools/call'], '2025-11-25' => $legacy, '2025-06-18' => $legacy, '2024-11-05' => $legacy],
+            methods: $methods ?? ['2026-07-28' => ['tools/list', 'tools/call'], '2025-11-25' => $legacy, '2025-06-18' => $legacy, '2024-11-05' => $legacy],
+            codec: $codec,
             revisionSelector: new RevisionSelector(),
             initStore: $store
         ));
@@ -309,5 +359,35 @@ final class ScopeHost implements McpHostInterface
         $this->scope = $scope;
 
         return McpHostReply::result(['content' => []]);
+    }
+}
+
+/**
+ * A codec that refuses every `initialize` and counts its validations.
+ *
+ * @internal
+ */
+final class RefusingInitializeCodec implements McpHostCodecInterface
+{
+    public int $validations = 0;
+
+    /** Decode the body as plain JSON. */
+    public function decode(string $raw): array|McpHostReply
+    {
+        return json_decode($raw, true);
+    }
+
+    /** Count the call and refuse `initialize`. */
+    public function validate(string $method, array $params, string $revision): ?McpHostReply
+    {
+        ++$this->validations;
+
+        return 'initialize' === $method ? McpHostReply::error(JsonRpc::INVALID_PARAMS, 'Invalid params') : null;
+    }
+
+    /** Return the result as it is. */
+    public function projectResult(string $method, string $revision, array $result): array
+    {
+        return $result;
     }
 }

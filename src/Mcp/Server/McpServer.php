@@ -76,6 +76,10 @@ final class McpServer
         if (null === $this->host && null !== $this->options->revisionSelector()) {
             throw new \InvalidArgumentException('A revision selector needs a host server: use McpServer::forHost().');
         }
+
+        if (null === $this->host && null !== $this->options->initStore()) {
+            throw new \InvalidArgumentException('An init store needs a host server: use McpServer::forHost().');
+        }
     }
 
     /** A server whose tools are listed and run by the host plugin. */
