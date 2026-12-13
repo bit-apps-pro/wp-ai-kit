@@ -31,6 +31,12 @@ final class HttpTransport
 
     public const ORIGIN_FILTER = 'bitapps_ai_allowed_origins';
 
+    /** Request headers passed to the server as transport metadata. */
+    private const METADATA_HEADERS = ['mcp-protocol-version'];
+
+    /** The lowest status of a refused notification. */
+    private const REFUSED_NOTIFICATION_STATUS = 400;
+
     /** @var BearerResolverInterface[] */
     private array $resolvers;
 
@@ -66,7 +72,8 @@ final class HttpTransport
      * It builds the caller from the user WordPress already resolved, checks no
      * Origin or content type, sets no header and takes every status from
      * `$statusFor(jsonRpcResponse, revision)`; a batch gets its highest status.
-     * Notifications answer 202 with no body. The route is the host's to register.
+     * Notifications answer 202 with no body; a refused one answers with no body and
+     * at least 400. The route is the host's to register.
      * When the server options carry a host codec, its `decode()` reads the body.
      *
      * @param callable(array<string, mixed>, ?string): int $statusFor
@@ -184,7 +191,7 @@ final class HttpTransport
     {
         $options = $this->server->options();
         $version = (string) $request->get_header('mcp-protocol-version');
-        if ('' !== $version && !$options->supports($version)) {
+        if ('' !== $version && !$options->supports($version) && null === $options->revisionSelector()) {
             return $this->refusal(JsonRpc::error(null, JsonRpc::INVALID_REQUEST, "Unsupported MCP-Protocol-Version: {$version}"), $version);
         }
 
@@ -200,7 +207,7 @@ final class HttpTransport
 
         return null === $this->statusFor
             ? $this->respond($request, $decoded)
-            : $this->respondAsHost($decoded, $revision);
+            : $this->respondAsHost($decoded, $revision, self::metadata($request));
     }
 
     /** @return \WP_REST_Response */
@@ -269,6 +276,26 @@ final class HttpTransport
         return JsonRpc::frame($decoded, str_starts_with(ltrim($body), '['));
     }
 
+    /**
+     * What the server may read about this request besides its body.
+     *
+     * @param \WP_REST_Request $request
+     *
+     * @return array{transport: string, headers: array<string, string>}
+     */
+    private static function metadata($request): array
+    {
+        $headers = [];
+        foreach (self::METADATA_HEADERS as $name) {
+            $value = $request->get_header($name);
+            if (null !== $value) {
+                $headers[$name] = (string) $value;
+            }
+        }
+
+        return [McpServer::METADATA_TRANSPORT => McpServer::TRANSPORT_HTTP, McpServer::METADATA_HEADERS => $headers];
+    }
+
     /** @param \WP_REST_Request $request */
     private function toolContext($request): ToolContext
     {
@@ -307,11 +334,12 @@ final class HttpTransport
     private function respond($request, array $decoded): \WP_REST_Response
     {
         $call = $this->toolContext($request);
+        $metadata = self::metadata($request);
         $responses = [];
         $stepUp = null;
 
         foreach ($decoded['messages'] as $message) {
-            $response = $this->server->handle($message, $call);
+            $response = $this->server->handle($message, $call, null, $metadata);
             if (null !== $response) {
                 $responses[] = $response;
             }
@@ -341,27 +369,35 @@ final class HttpTransport
     /**
      * The host's answer: body and status only, no header.
      *
-     * @param array{batch: bool, messages: list<mixed>} $decoded
+     * @param array{batch: bool, messages: list<mixed>}                $decoded
+     * @param array{transport: string, headers: array<string, string>} $metadata
      */
-    private function respondAsHost(array $decoded, ?string $revision): \WP_REST_Response
+    private function respondAsHost(array $decoded, ?string $revision, array $metadata): \WP_REST_Response
     {
         $call = ToolContext::forCurrentUser(ToolContext::CHANNEL_MCP);
         $responses = [];
+        $statuses = [];
 
         foreach ($decoded['messages'] as $message) {
-            $response = $this->server->handle($message, $call, $revision);
+            $response = $this->server->handle($message, $call, $revision, $metadata);
             if (null !== $response) {
                 $responses[] = $response;
+                $statuses[] = $this->statusOf($response, $revision);
+            }
+
+            $refused = $this->server->lastRefusedNotification();
+            if (null !== $refused) {
+                $statuses[] = max(self::REFUSED_NOTIFICATION_STATUS, $this->statusOf($refused, $revision));
             }
         }
 
-        if ([] === $responses) {
+        if ([] === $statuses) {
             return new \WP_REST_Response(null, 202);
         }
 
-        $status = max(array_map(fn (array $response): int => $this->statusOf($response, $revision), $responses));
+        $body = [] === $responses ? null : ($decoded['batch'] ? $responses : $responses[0]);
 
-        return new \WP_REST_Response($decoded['batch'] ? $responses : $responses[0], $status);
+        return new \WP_REST_Response($body, max($statuses));
     }
 
     /**

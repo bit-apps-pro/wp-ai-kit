@@ -25,6 +25,8 @@ interface McpHostCodecInterface
     /**
      * Null when the request may run, or the JSON-RPC error to send instead.
      *
+     * `$params` is `[]` when missing or not an array, so a bad `params` type is refused in `decode()`.
+     *
      * @param array<string, mixed> $params
      *
      * @return null|McpHostReply an error reply only

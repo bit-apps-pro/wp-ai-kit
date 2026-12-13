@@ -28,11 +28,24 @@ final class McpServer
     /** Batching existed only up to this revision. */
     public const LAST_BATCHING_PROTOCOL = '2025-03-26';
 
+    /** Transport metadata key: the transport's name, `TRANSPORT_HTTP` or `TRANSPORT_STDIO`. */
+    public const METADATA_TRANSPORT = 'transport';
+
+    /** Transport metadata key: the request headers that matter to MCP, lower-case names to values. */
+    public const METADATA_HEADERS = 'headers';
+
+    public const TRANSPORT_HTTP = 'http';
+
+    public const TRANSPORT_STDIO = 'stdio';
+
     /** MCP error code for a resource that does not exist, used before 2026-07-28. */
     private const RESOURCE_NOT_FOUND = -32002;
 
     /** The outcome of the last tools/call, for transports that map it to HTTP (step-up 403). */
     private ?array $lastToolFailure = null;
+
+    /** The error of the last refused notification, for transports that map it to HTTP. */
+    private ?array $lastRefusedNotification = null;
 
     private ?ToolRunner $runner = null;
 
@@ -83,14 +96,19 @@ final class McpServer
     /**
      * Handle one decoded JSON-RPC message.
      *
-     * @param mixed       $message
-     * @param null|string $revision the protocol revision the transport selected; null means the latest
+     * With a `revisionSelector` in the options, the server picks the revision from
+     * the message and the transport metadata, and `$revision` is not used.
+     *
+     * @param mixed                                                      $message
+     * @param null|string                                                $revision  the protocol revision the transport selected; null means the latest
+     * @param array{transport?: string, headers?: array<string, string>} $transport metadata, keys `METADATA_TRANSPORT` and `METADATA_HEADERS`
      *
      * @return null|array<string, mixed> the response, or null for notifications
      */
-    public function handle($message, ToolContext $call, ?string $revision = null): ?array
+    public function handle($message, ToolContext $call, ?string $revision = null, array $transport = []): ?array
     {
         $this->lastToolFailure = null;
+        $this->lastRefusedNotification = null;
 
         if (!\is_array($message)) {
             return JsonRpc::error(null, JsonRpc::INVALID_REQUEST, 'Invalid Request');
@@ -104,11 +122,16 @@ final class McpServer
             return $isNotification ? null : JsonRpc::error($id, JsonRpc::INVALID_REQUEST, 'Invalid Request');
         }
 
+        $selected = $this->selectRevision($message, $transport);
+        if ($selected instanceof McpHostReply) {
+            return $this->refuse($selected, $id, $isNotification);
+        }
+
         if (str_starts_with($method, 'notifications/') || ($isNotification && null !== $this->host)) {
             return null;
         }
 
-        $revision ??= self::LATEST_PROTOCOL;
+        $revision = $selected ?? $revision ?? self::LATEST_PROTOCOL;
         $params = \is_array($message['params'] ?? null) ? $message['params'] : [];
 
         $response = $this->options->answers($method, $revision)
@@ -126,6 +149,54 @@ final class McpServer
     public function lastToolFailure(): ?array
     {
         return $this->lastToolFailure;
+    }
+
+    /**
+     * The error a refused notification would carry (it gets no response), or null.
+     *
+     * @return null|array<string, mixed>
+     */
+    public function lastRefusedNotification(): ?array
+    {
+        return $this->lastRefusedNotification;
+    }
+
+    /**
+     * The selected revision, the error to send instead, or null when the options select no revision per message.
+     *
+     * @param array<string, mixed>                                       $message
+     * @param array{transport?: string, headers?: array<string, string>} $transport
+     */
+    private function selectRevision(array $message, array $transport): McpHostReply|string|null
+    {
+        $selector = $this->options->revisionSelector();
+        if (null === $selector) {
+            return null;
+        }
+
+        $header = $transport[self::METADATA_HEADERS]['mcp-protocol-version'] ?? null;
+        $selected = $selector->select($message, \is_string($header) ? $header : null);
+
+        return RevisionSelector::REVISION_2026_07_28 === $selected ? $selector->metaRefusal($message) ?? $selected : $selected;
+    }
+
+    /**
+     * The error response for a refused request; a refused notification is remembered instead and gets none.
+     *
+     * @param mixed $id
+     *
+     * @return null|array<string, mixed>
+     */
+    private function refuse(McpHostReply $refusal, $id, bool $isNotification): ?array
+    {
+        $response = $refusal->errorResponse($id);
+        if ($isNotification) {
+            $this->lastRefusedNotification = $response;
+
+            return null;
+        }
+
+        return $response;
     }
 
     /**

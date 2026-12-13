@@ -37,15 +37,16 @@ final class McpServerOptions
     private array $unlistedMethods;
 
     /**
-     * @param null|array<string, mixed>        $serverInfo   the `serverInfo` object as sent; null builds it from the plugin context
-     * @param null|string                      $instructions sent verbatim; null is the plugin's text plus the untrusted-data guidance
-     * @param null|array<string, mixed>        $capabilities sent as given; null is the kit's capabilities
-     * @param list<string>                     $supported    revisions the server serves
-     * @param null|list<string>                $legacyEcho   revisions echoed at `initialize`; null echoes every supported one
-     * @param string                           $counterOffer answer to an `initialize` for any other revision
-     * @param string                           $batches      `BATCHES_NEVER` or `BATCHES_UP_TO_2025_03_26`
-     * @param null|array<string, list<string>> $methods      methods answered per supported revision; null gives every revision the kit's methods
-     * @param null|McpHostCodecInterface       $codec        the host's decoder, validator and result projection (host mode only); null keeps the kit's
+     * @param null|array<string, mixed>        $serverInfo       the `serverInfo` object as sent; null builds it from the plugin context
+     * @param null|string                      $instructions     sent verbatim; null is the plugin's text plus the untrusted-data guidance
+     * @param null|array<string, mixed>        $capabilities     sent as given; null is the kit's capabilities
+     * @param list<string>                     $supported        revisions the server serves
+     * @param null|list<string>                $legacyEcho       revisions echoed at `initialize`; null echoes every supported one
+     * @param string                           $counterOffer     answer to an `initialize` for any other revision
+     * @param string                           $batches          `BATCHES_NEVER` or `BATCHES_UP_TO_2025_03_26`
+     * @param null|array<string, list<string>> $methods          methods answered per supported revision; null gives every revision the kit's methods
+     * @param null|McpHostCodecInterface       $codec            the host's decoder, validator and result projection (host mode only); null keeps the kit's
+     * @param null|RevisionSelector            $revisionSelector chooses each message's revision from its `_meta` and headers; null keeps the transport's
      */
     public function __construct(
         private ?array $serverInfo = null,
@@ -56,7 +57,8 @@ final class McpServerOptions
         private string $counterOffer = McpServer::LATEST_PROTOCOL,
         private string $batches = self::BATCHES_UP_TO_2025_03_26,
         ?array $methods = null,
-        private ?McpHostCodecInterface $codec = null
+        private ?McpHostCodecInterface $codec = null,
+        private ?RevisionSelector $revisionSelector = null
     ) {
         $this->legacyEcho = $legacyEcho ?? $supported;
         $this->methods = $methods ?? array_fill_keys($supported, self::KIT_METHODS);
@@ -91,6 +93,12 @@ final class McpServerOptions
     public function codec(): ?McpHostCodecInterface
     {
         return $this->codec;
+    }
+
+    /** The per-message revision selector, if any. */
+    public function revisionSelector(): ?RevisionSelector
+    {
+        return $this->revisionSelector;
     }
 
     public function supports(string $revision): bool
@@ -129,6 +137,7 @@ final class McpServerOptions
 
         $this->assertSubset($this->legacyEcho, 'legacyEcho');
         $this->assertSubset([$this->counterOffer], 'counterOffer');
+        $this->assertSubset($this->revisionSelector?->revisions() ?? [], 'revisionSelector');
 
         if (!\in_array($this->batches, [self::BATCHES_NEVER, self::BATCHES_UP_TO_2025_03_26], true)) {
             throw new \InvalidArgumentException("Unknown batch policy: {$this->batches}");

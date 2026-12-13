@@ -11,6 +11,7 @@ All notable changes to this package. The format follows
 - `HttpTransport::forHost()`: a host mode that skips kit authentication, sets no header and takes every HTTP status from the host's map; notifications answer 202 with no body.
 - `McpServerOptions` for `McpServer::forHost()`: server info, instructions, capabilities, supported and echoed revisions, batch policy and the methods answered per revision. `McpServerOptions::defaults()` keeps today's output.
 - `McpHostCodecInterface`, set through `McpServerOptions` (host mode only): the host decodes each HTTP body, validates each request before it runs and projects every result (`McpCallScope::complete()` included); without a codec nothing changes.
+- `RevisionSelector`, set through `McpServerOptions` `revisionSelector`: the server picks MCP 2026-07-28 or the 2025-11-25 path per message from `_meta` and the `MCP-Protocol-Version` header (no session), checks the 2026 `_meta`, refuses other revisions with -32022, and a refused notification answers at least 400 with no body in host mode; `McpServer::handle()` takes optional transport metadata.
 
 ## [2.0.2] - 2026-12-06
 
