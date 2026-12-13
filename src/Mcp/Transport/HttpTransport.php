@@ -176,8 +176,9 @@ final class HttpTransport
      */
     public function handle($request)
     {
+        $options = $this->server->options();
         $version = (string) $request->get_header('mcp-protocol-version');
-        if ('' !== $version && !McpServer::supports($version)) {
+        if ('' !== $version && !$options->supports($version)) {
             return $this->refusal(JsonRpc::error(null, JsonRpc::INVALID_REQUEST, "Unsupported MCP-Protocol-Version: {$version}"), null);
         }
 
@@ -187,8 +188,8 @@ final class HttpTransport
             return $this->refusal($decoded['error'], $revision);
         }
 
-        if ($decoded['batch'] && !McpServer::allowsBatches($version)) {
-            return $this->refusal(JsonRpc::error(null, JsonRpc::INVALID_REQUEST, 'JSON-RPC batches are not supported in this protocol version.'), $revision);
+        if ($decoded['batch'] && !$options->allowsBatches($version)) {
+            return $this->refusal(JsonRpc::error(null, JsonRpc::INVALID_REQUEST, $options->batchRefusedMessage()), $revision);
         }
 
         return null === $this->statusFor

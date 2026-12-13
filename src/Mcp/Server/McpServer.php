@@ -28,6 +28,9 @@ final class McpServer
     /** Batching existed only up to this revision. */
     public const LAST_BATCHING_PROTOCOL = '2025-03-26';
 
+    /** MCP error code for a resource that does not exist, used before 2026-07-28. */
+    private const RESOURCE_NOT_FOUND = -32002;
+
     /** The outcome of the last tools/call, for transports that map it to HTTP (step-up 403). */
     private ?array $lastToolFailure = null;
 
@@ -35,9 +38,15 @@ final class McpServer
 
     private ?McpHostInterface $host = null;
 
-    /** @param McpHostInterface|ToolRunner $runner the kit's runner, or a host (prefer `forHost()`) */
-    public function __construct(private PluginContext $context, McpHostInterface|ToolRunner $runner)
+    private McpServerOptions $options;
+
+    /**
+     * @param McpHostInterface|ToolRunner $runner  the kit's runner, or a host (prefer `forHost()`)
+     * @param null|McpServerOptions       $options null is `McpServerOptions::defaults()`
+     */
+    public function __construct(private PluginContext $context, McpHostInterface|ToolRunner $runner, ?McpServerOptions $options = null)
     {
+        $this->options = $options ?? McpServerOptions::defaults();
         if ($runner instanceof McpHostInterface) {
             $this->host = $runner;
         } else {
@@ -46,9 +55,15 @@ final class McpServer
     }
 
     /** A server whose tools are listed and run by the host plugin. */
-    public static function forHost(PluginContext $context, McpHostInterface $host): self
+    public static function forHost(PluginContext $context, McpHostInterface $host, ?McpServerOptions $options = null): self
     {
-        return new self($context, $host);
+        return new self($context, $host, $options);
+    }
+
+    /** What this server announces and accepts. */
+    public function options(): McpServerOptions
+    {
+        return $this->options;
     }
 
     public static function supports(string $version): bool
@@ -89,19 +104,12 @@ final class McpServer
             return null;
         }
 
+        $revision ??= self::LATEST_PROTOCOL;
         $params = \is_array($message['params'] ?? null) ? $message['params'] : [];
 
-        $response = match ($method) {
-            'initialize'               => $this->finish($id, $this->initialize($params)),
-            'ping'                     => $this->finish($id, new \stdClass()),
-            'tools/list'               => $this->finish($id, ['tools' => $this->listTools($call)]),
-            'tools/call'               => $this->callTool($id, $params, $call, $revision ?? self::LATEST_PROTOCOL, $isNotification),
-            'resources/list'           => $this->finish($id, ['resources' => []]),
-            'resources/templates/list' => $this->finish($id, ['resourceTemplates' => []]),
-            'prompts/list'             => $this->finish($id, ['prompts' => []]),
-            'logging/setLevel'         => $this->finish($id, new \stdClass()),
-            default                    => JsonRpc::error($id, JsonRpc::METHOD_NOT_FOUND, "Method not found: {$method}"),
-        };
+        $response = $this->options->answers($method, $revision)
+            ? $this->dispatch($method, $id, $params, $call, $revision, $isNotification)
+            : JsonRpc::error($id, JsonRpc::METHOD_NOT_FOUND, "Method not found: {$method}");
 
         return $isNotification ? null : $response;
     }
@@ -114,6 +122,68 @@ final class McpServer
     public function lastToolFailure(): ?array
     {
         return $this->lastToolFailure;
+    }
+
+    /**
+     * Run a method the options allow for this revision.
+     *
+     * @param mixed                $id
+     * @param array<string, mixed> $params
+     *
+     * @return array<string, mixed>
+     */
+    private function dispatch(string $method, $id, array $params, ToolContext $call, string $revision, bool $isNotification): array
+    {
+        return match ($method) {
+            'initialize'               => $this->finish($id, $this->initialize($params)),
+            'ping', 'logging/setLevel' => $this->finish($id, new \stdClass()),
+            'tools/list'               => $this->finish($id, ['tools' => $this->listTools($call)]),
+            'tools/call'               => $this->callTool($id, $params, $call, $revision, $isNotification),
+            'resources/list'           => $this->finish($id, ['resources' => []]),
+            'resources/templates/list' => $this->finish($id, ['resourceTemplates' => []]),
+            'resources/read'           => $this->resourceNotFound($id, $params, $revision),
+            'prompts/list'             => $this->finish($id, ['prompts' => []]),
+            'prompts/get'              => $this->promptNotFound($id, $params),
+            default                    => JsonRpc::error($id, JsonRpc::METHOD_NOT_FOUND, "Method not found: {$method}"),
+        };
+    }
+
+    /**
+     * The kit holds no resources: every read is not found (code -32002 before 2026-07-28, then -32602).
+     *
+     * @param mixed                $id
+     * @param array<string, mixed> $params
+     *
+     * @return array<string, mixed>
+     */
+    private function resourceNotFound($id, array $params, string $revision): array
+    {
+        $uri = $params['uri'] ?? null;
+        if (!\is_string($uri) || '' === $uri) {
+            return JsonRpc::error($id, JsonRpc::INVALID_PARAMS, 'resources/read requires a uri');
+        }
+
+        $code = '2026-07-28' === $revision ? JsonRpc::INVALID_PARAMS : self::RESOURCE_NOT_FOUND;
+
+        return JsonRpc::error($id, $code, "Resource not found: {$uri}", ['uri' => $uri]);
+    }
+
+    /**
+     * The kit holds no prompts: every get is not found.
+     *
+     * @param mixed                $id
+     * @param array<string, mixed> $params
+     *
+     * @return array<string, mixed>
+     */
+    private function promptNotFound($id, array $params): array
+    {
+        $name = $params['name'] ?? null;
+        if (!\is_string($name) || '' === $name) {
+            return JsonRpc::error($id, JsonRpc::INVALID_PARAMS, 'prompts/get requires a name');
+        }
+
+        return JsonRpc::error($id, JsonRpc::INVALID_PARAMS, "Prompt not found: {$name}");
     }
 
     /**
@@ -144,19 +214,24 @@ final class McpServer
     {
         $requested = \is_string($params['protocolVersion'] ?? null) ? $params['protocolVersion'] : '';
 
-        $instructions = trim($this->context->instructions());
-        $instructions = ('' !== $instructions ? $instructions . "\n\n" : '') . UntrustedContent::GUIDANCE;
-
         return [
-            'protocolVersion' => self::supports($requested) ? $requested : self::LATEST_PROTOCOL,
-            'capabilities'    => [
+            'protocolVersion' => $this->options->negotiate($requested),
+            'capabilities'    => $this->options->capabilities() ?? [
                 'tools'     => ['listChanged' => false],
                 'resources' => new \stdClass(),
                 'prompts'   => new \stdClass(),
             ],
-            'serverInfo'   => $this->serverInfo(),
-            'instructions' => $instructions,
+            'serverInfo'   => $this->options->serverInfo() ?? $this->serverInfo(),
+            'instructions' => $this->options->instructions() ?? $this->instructions(),
         ];
+    }
+
+    /** The plugin's instructions followed by the untrusted-data guidance. */
+    private function instructions(): string
+    {
+        $instructions = trim($this->context->instructions());
+
+        return ('' !== $instructions ? $instructions . "\n\n" : '') . UntrustedContent::GUIDANCE;
     }
 
     /**
