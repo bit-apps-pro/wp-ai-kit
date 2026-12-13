@@ -11,6 +11,7 @@ namespace BitApps\AiKit\Mcp\Server;
  * request before its method runs and `projectResult()` on every result, the
  * host's and the kit's own, inside the one finishing path (so
  * `McpCallScope::complete()` gives the same bytes). Errors are never projected.
+ * A codec refuses a result by returning an error reply from `projectResult()`.
  * The kit does not catch what a codec throws.
  */
 interface McpHostCodecInterface
@@ -37,13 +38,14 @@ interface McpHostCodecInterface
     public function validate(string $method, array $params, string $revision): ?McpHostReply;
 
     /**
-     * The result as it is sent; an empty array is sent as `{}`, since an MCP result is always an object.
+     * The result as it is sent, or an error reply that refuses it: the server answers that error with the request id.
      *
+     * An empty array is sent as `{}`, since an MCP result is always an object.
      * With a `revisionSelector`, `$result` already carries the `ResultDecorator` fields of its revision.
      *
      * @param array<string, mixed> $result
      *
-     * @return array<string, mixed>
+     * @return array<string, mixed>|McpHostReply an error reply to refuse the result
      */
-    public function projectResult(string $method, string $revision, array $result): array;
+    public function projectResult(string $method, string $revision, array $result): array|McpHostReply;
 }

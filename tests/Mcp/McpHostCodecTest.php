@@ -223,6 +223,42 @@ final class McpHostCodecTest extends TestCase
         self::assertSame([], $this->codec->projectCalls);
     }
 
+    /** W-085, W-123: a codec that refuses a result gets a JSON-RPC error with the request id, from the kit and from `scope->complete()`. */
+    public function testCodecCanRefuseAResult(): void
+    {
+        $refusal = McpHostReply::error(-32603, 'The server produced an invalid result.');
+        $this->codec->projection = static fn (array $result): McpHostReply => $refusal;
+
+        $kit = $this->server->handle(['jsonrpc' => '2.0', 'id' => 7, 'method' => 'ping'], $this->call());
+        $host = $this->server->handle(['jsonrpc' => '2.0', 'id' => 8, 'method' => 'tools/call', 'params' => ['name' => 'x']], $this->call());
+
+        self::assertSame(JsonRpc::error(7, -32603, 'The server produced an invalid result.'), $kit);
+        self::assertSame(JsonRpc::error(8, -32603, 'The server produced an invalid result.'), $host);
+        self::assertSame(JsonRpc::error(8, -32603, 'The server produced an invalid result.'), $this->host->scope->complete(['content' => []]));
+    }
+
+    /** Over HTTP the refusal is a JSON body with the id and the host's status; a batch refuses only the item that failed. */
+    public function testRefusedResultKeepsTheBodyAndTheStatusMapping(): void
+    {
+        $this->codec->projection = static fn (array $result): array|McpHostReply => isset($result['content']) ? McpHostReply::error(-32603, 'The server produced an invalid result.') : $result;
+        $this->codec->decoded = ['jsonrpc' => '2.0', 'id' => 4, 'method' => 'tools/call', 'params' => ['name' => 'x']];
+
+        $single = $this->transport->handle($this->request('{}'));
+
+        self::assertSame(JsonRpc::error(4, -32603, 'The server produced an invalid result.'), $single->get_data());
+        self::assertSame(422, $single->get_status());
+
+        $this->codec->decoded = [
+            ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'ping'],
+            ['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/call', 'params' => ['name' => 'x']],
+        ];
+        $batch = $this->transport->handle($this->request('[{}]'))->get_data();
+
+        self::assertSame([1, 2], array_column($batch, 'id'));
+        self::assertArrayHasKey('result', $batch[0]);
+        self::assertSame(-32603, $batch[1]['error']['code']);
+    }
+
     /** An empty projection is sent as `{}`: an MCP result is always a JSON object. */
     public function testEmptyProjectionIsAnObject(): void
     {
@@ -313,7 +349,7 @@ final class RecordingCodec implements McpHostCodecInterface
     }
 
     /** Record the result and return the set projection of it. */
-    public function projectResult(string $method, string $revision, array $result): array
+    public function projectResult(string $method, string $revision, array $result): array|McpHostReply
     {
         $this->projectCalls[] = [$method, $revision, $result];
 

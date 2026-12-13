@@ -55,14 +55,6 @@ final class Revision20260728ResultTest extends TestCase
         self::assertSame($expected, $this->result2026('server/discover'));
     }
 
-    /** The discover capabilities are an option of their own, apart from the initialize capabilities. */
-    public function testDiscoverCapabilitiesCanBeSet(): void
-    {
-        $capabilities = ['tools' => ['listChanged' => true]];
-
-        self::assertSame($capabilities, $this->result2026('server/discover', [], $this->server(null, self::SERVER_INFO, $capabilities))['capabilities']);
-    }
-
     /** W-045: server/discover is not a 2025 method. */
     public function testServerDiscoverIsNotFoundUnder2025(): void
     {
@@ -256,6 +248,19 @@ final class Revision20260728ResultTest extends TestCase
         new McpServerOptions(supported: ['2025-11-25'], methods: ['2025-11-25' => ['server/discover']]);
     }
 
+    /** W-045: the adapter never answers server/discover on a 2025 revision, so the options refuse it. */
+    public function testServerDiscoverIsRefusedForAnyRevisionBut2026(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('server/discover is answered only for revision 2026-07-28.');
+
+        new McpServerOptions(
+            supported: ['2026-07-28', '2025-11-25', '2025-06-18', '2024-11-05'],
+            methods: ['2026-07-28' => [], '2025-11-25' => ['server/discover'], '2025-06-18' => [], '2024-11-05' => []],
+            revisionSelector: new RevisionSelector(),
+        );
+    }
+
     /** The kit's default options do not answer server/discover. */
     public function testDefaultOptionsDoNotAnswerServerDiscover(): void
     {
@@ -263,12 +268,11 @@ final class Revision20260728ResultTest extends TestCase
     }
 
     /**
-     * A host server with options that copy adapter 0.7.1, with the given codec, server info and discover capabilities.
+     * A host server with options that copy adapter 0.7.1, with the given codec and server info.
      *
      * @param null|array<string, mixed> $serverInfo
-     * @param null|array<string, mixed> $discoverCapabilities
      */
-    private function server(?McpHostCodecInterface $codec = null, ?array $serverInfo = self::SERVER_INFO, ?array $discoverCapabilities = null): McpServer
+    private function server(?McpHostCodecInterface $codec = null, ?array $serverInfo = self::SERVER_INFO): McpServer
     {
         $lists = ['resources/list', 'resources/templates/list', 'prompts/list', 'tools/list', 'tools/call', 'resources/read', 'prompts/get'];
         $legacy = array_merge(['initialize', 'ping'], $lists);
@@ -283,7 +287,6 @@ final class Revision20260728ResultTest extends TestCase
             methods: ['2026-07-28' => ['server/discover', ...$lists], '2025-11-25' => $legacy, '2025-06-18' => $legacy, '2024-11-05' => $legacy],
             codec: $codec,
             revisionSelector: new RevisionSelector(),
-            discoverCapabilities: $discoverCapabilities,
         ));
     }
 

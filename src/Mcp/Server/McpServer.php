@@ -420,7 +420,7 @@ final class McpServer
 
         return [
             'supportedVersions' => $selector->supported(),
-            'capabilities'      => $this->options->discoverCapabilities(),
+            'capabilities'      => McpServerOptions::DISCOVER_CAPABILITIES,
             'instructions'      => $this->options->instructions() ?? $this->instructions(),
         ];
     }
@@ -444,7 +444,7 @@ final class McpServer
     }
 
     /**
-     * The one path that turns a result into its JSON-RPC response, through the revision's decoration and the host codec's projection if set.
+     * The one path that turns a result into its JSON-RPC response, through the revision's decoration and the host codec's projection if set; a codec may refuse the result with an error.
      *
      * @param mixed                       $id
      * @param array<string, mixed>|object $result
@@ -457,6 +457,10 @@ final class McpServer
         $codec = $this->options->codec();
         if (null !== $codec) {
             $projected = $codec->projectResult($method, $revision, (array) $result);
+            if ($projected instanceof McpHostReply) {
+                return $projected->errorResponse($id);
+            }
+
             $result = [] === $projected ? new \stdClass() : $projected;
         }
 
