@@ -47,6 +47,7 @@ final class McpServerOptions
      * @param null|array<string, list<string>> $methods          methods answered per supported revision; null gives every revision the kit's methods
      * @param null|McpHostCodecInterface       $codec            the host's decoder, validator and result projection (host mode only); null keeps the kit's
      * @param null|RevisionSelector            $revisionSelector chooses each message's revision from its `_meta` and headers; null keeps the transport's
+     * @param null|McpInitStoreInterface       $initStore        keeps 2025 `initialize` params for later requests (needs `revisionSelector`); null keeps none
      */
     public function __construct(
         private ?array $serverInfo = null,
@@ -58,7 +59,8 @@ final class McpServerOptions
         private string $batches = self::BATCHES_UP_TO_2025_03_26,
         ?array $methods = null,
         private ?McpHostCodecInterface $codec = null,
-        private ?RevisionSelector $revisionSelector = null
+        private ?RevisionSelector $revisionSelector = null,
+        private ?McpInitStoreInterface $initStore = null
     ) {
         $this->legacyEcho = $legacyEcho ?? $supported;
         $this->methods = $methods ?? array_fill_keys($supported, self::KIT_METHODS);
@@ -101,6 +103,12 @@ final class McpServerOptions
         return $this->revisionSelector;
     }
 
+    /** The 2025 initialize record store, if any. */
+    public function initStore(): ?McpInitStoreInterface
+    {
+        return $this->initStore;
+    }
+
     public function supports(string $revision): bool
     {
         return \in_array($revision, $this->supported, true);
@@ -138,6 +146,10 @@ final class McpServerOptions
         $this->assertSubset($this->legacyEcho, 'legacyEcho');
         $this->assertSubset([$this->counterOffer], 'counterOffer');
         $this->assertSubset($this->revisionSelector?->revisions() ?? [], 'revisionSelector');
+
+        if (null !== $this->initStore && null === $this->revisionSelector) {
+            throw new \InvalidArgumentException('An init store needs a revision selector: the lifecycle depends on the selected revision.');
+        }
 
         if (!\in_array($this->batches, [self::BATCHES_NEVER, self::BATCHES_UP_TO_2025_03_26], true)) {
             throw new \InvalidArgumentException("Unknown batch policy: {$this->batches}");

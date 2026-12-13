@@ -15,8 +15,9 @@ final class McpCallScope
     /**
      * @param mixed                                                       $id
      * @param \Closure(mixed, array<string, mixed>): array<string, mixed> $finish
+     * @param array<string, mixed>                                        $clientParams
      */
-    public function __construct(private $id, private string $revision, private string $method, private ToolContext $toolContext, private \Closure $finish) {}
+    public function __construct(private $id, private string $revision, private string $method, private ToolContext $toolContext, private \Closure $finish, private array $clientParams = []) {}
 
     /**
      * The JSON-RPC request id; null for a notification or an explicit `id: null`.
@@ -44,6 +45,16 @@ final class McpCallScope
     public function toolContext(): ToolContext
     {
         return $this->toolContext;
+    }
+
+    /**
+     * The client's 2025 `initialize` params from the server's init store; empty with no record, no store or under 2026-07-28.
+     *
+     * @return array<string, mixed>
+     */
+    public function clientParams(): array
+    {
+        return $this->clientParams;
     }
 
     /**

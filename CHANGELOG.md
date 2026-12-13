@@ -12,6 +12,7 @@ All notable changes to this package. The format follows
 - `McpServerOptions` for `McpServer::forHost()`: server info, instructions, capabilities, supported and echoed revisions, batch policy and the methods answered per revision. `McpServerOptions::defaults()` keeps today's output.
 - `McpHostCodecInterface`, set through `McpServerOptions` (host mode only): the host decodes each HTTP body, validates each request before it runs and projects every result (`McpCallScope::complete()` included); without a codec nothing changes.
 - `RevisionSelector`, set through `McpServerOptions` `revisionSelector` (host mode only): the server picks MCP 2026-07-28 or the 2025-11-25 path per message from `_meta` and the `MCP-Protocol-Version` header (no session), checks the 2026 `_meta` (a host codec keeps an empty `clientCapabilities` object as `\stdClass`, so a JSON `[]` is refused), refuses other revisions with -32022, and a refused notification answers at least 400 with no body in host mode; `McpServer::handle()` takes optional transport metadata.
+- `McpInitStoreInterface`, set through `McpServerOptions` `initStore` (host mode, with a `revisionSelector`): the host keeps each successful 2025 `initialize`'s params (`remember()`, whose error reply replaces the response), the server recalls an `McpInitRecord` once per later 2025 message and passes its params on `McpCallScope::clientParams()`, and a store that `requiresInitialize()` refuses 2025 requests before `initialize`; never used under 2026-07-28, and nothing changes without a store.
 
 ## [2.0.2] - 2026-12-06
 

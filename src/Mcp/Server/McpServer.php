@@ -51,6 +51,9 @@ final class McpServer
 
     private ?McpHostInterface $host = null;
 
+    /** The init store's record for the message being handled. */
+    private ?McpInitRecord $initRecord = null;
+
     private McpServerOptions $options;
 
     /**
@@ -113,6 +116,7 @@ final class McpServer
     {
         $this->lastToolFailure = null;
         $this->lastRefusedNotification = null;
+        $this->initRecord = null;
 
         if (!\is_array($message)) {
             return JsonRpc::error(null, JsonRpc::INVALID_REQUEST, 'Invalid Request');
@@ -141,6 +145,10 @@ final class McpServer
         $response = $this->options->answers($method, $revision)
             ? $this->codecRefusal($method, $id, $params, $revision) ?? $this->dispatch($method, $id, $params, $call, $revision)
             : JsonRpc::error($id, JsonRpc::METHOD_NOT_FOUND, "Method not found: {$method}");
+
+        if ('initialize' === $method && !isset($response['error'])) {
+            $response = $this->remember($id, $params, $revision) ?? $response;
+        }
 
         return $isNotification ? null : $response;
     }
@@ -179,9 +187,49 @@ final class McpServer
         }
 
         $header = $transport[self::METADATA_HEADERS]['mcp-protocol-version'] ?? null;
-        $selected = $selector->select($message, \is_string($header) ? $header : null);
+        $header = \is_string($header) ? $header : null;
+        $selected = $selector->select($message, $header);
 
-        return RevisionSelector::REVISION_2026_07_28 === $selected ? $selector->metaRefusal($message) ?? $selected : $selected;
+        if (RevisionSelector::REVISION_2026_07_28 === $selected) {
+            return $selector->metaRefusal($message) ?? $selected;
+        }
+
+        return \is_string($selected) && $this->recallAwaitsInitialize($message) ? $selector->select($message, $header, true) : $selected;
+    }
+
+    /**
+     * Recall the init record for a 2025 message other than `initialize`; true when the store requires one and has none.
+     *
+     * @param array<string, mixed> $message
+     */
+    private function recallAwaitsInitialize(array $message): bool
+    {
+        $store = $this->options->initStore();
+        if (null === $store || 'initialize' === $message['method']) {
+            return false;
+        }
+
+        $this->initRecord = $store->recall();
+
+        return null === $this->initRecord && $store->requiresInitialize();
+    }
+
+    /**
+     * The error response the init store gives for a successful 2025 `initialize`, if any.
+     *
+     * @param mixed                $id
+     * @param array<string, mixed> $params
+     *
+     * @return null|array<string, mixed>
+     */
+    private function remember($id, array $params, string $revision): ?array
+    {
+        $store = $this->options->initStore();
+        if (null === $store || RevisionSelector::REVISION_2026_07_28 === $revision) {
+            return null;
+        }
+
+        return $store->remember($params)?->errorResponse($id);
     }
 
     /**
@@ -376,7 +424,7 @@ final class McpServer
         }
 
         if (null !== $this->host) {
-            $scope = new McpCallScope($id, $revision, 'tools/call', $call, fn ($scopeId, array $result): array => $this->finish($scopeId, 'tools/call', $revision, $result));
+            $scope = new McpCallScope($id, $revision, 'tools/call', $call, fn ($scopeId, array $result): array => $this->finish($scopeId, 'tools/call', $revision, $result), $this->initRecord?->params() ?? []);
 
             return $this->host->call($name, $arguments ?? [], $scope)->toResponse($scope);
         }
