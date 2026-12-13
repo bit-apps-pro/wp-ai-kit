@@ -43,6 +43,9 @@ final class McpServer
     /** MCP error code for a resource that does not exist, used before 2026-07-28. */
     private const RESOURCE_NOT_FOUND = -32002;
 
+    /** The message of the event recorded when the host throws. */
+    private const HANDLER_ERROR = 'Internal error: Handler error occurred';
+
     /** The outcome of the last tools/call, for transports that map it to HTTP (step-up 403). */
     private ?array $lastToolFailure = null;
 
@@ -59,8 +62,8 @@ final class McpServer
     /** The revision the selector chose for the last message, null when it chose none. */
     private ?string $lastRevision = null;
 
-    /** Whether the host codec refused the result of the message being handled. */
-    private bool $resultRefused = false;
+    /** The error response of the last result the host codec refused, for the message being handled. */
+    private ?array $refusedResponse = null;
 
     private McpServerOptions $options;
 
@@ -137,7 +140,7 @@ final class McpServer
         $this->lastRefusedNotification = null;
         $this->initRecord = null;
         $this->lastRevision = null;
-        $this->resultRefused = false;
+        $this->refusedResponse = null;
 
         if (!\is_array($message)) {
             return JsonRpc::error(null, JsonRpc::INVALID_REQUEST, 'Invalid Request');
@@ -324,17 +327,39 @@ final class McpServer
         }
 
         $start = microtime(true);
-        $response = $this->dispatch($method, $id, $params, $call, $revision);
+
+        try {
+            $response = $this->dispatch($method, $id, $params, $call, $revision);
+        } catch (\Throwable $error) {
+            $this->recordEvent($sink, $method, $id, $params, $revision, $transport, JsonRpc::error($id, JsonRpc::INTERNAL_ERROR, self::HANDLER_ERROR), $start);
+
+            throw $error;
+        }
+
+        $this->recordEvent($sink, $method, $id, $params, $revision, $transport, $response, $start);
+
+        return $response;
+    }
+
+    /**
+     * Send one `mcp.request` event to the sink; a sink that throws never changes the outcome.
+     *
+     * @param mixed                                                      $id
+     * @param array<string, mixed>                                       $params
+     * @param array{transport?: string, headers?: array<string, string>} $transport
+     * @param array<string, mixed>                                       $response
+     */
+    private function recordEvent(McpEventSinkInterface $sink, string $method, $id, array $params, string $revision, array $transport, array $response, float $start): void
+    {
         $transportName = strtoupper($transport[self::METADATA_TRANSPORT] ?? 'unknown');
-        $tags = RequestEventTags::build($this->context->slug(), $transportName, $method, $id, $params, $this->initRecord?->sessionId(), $revision, $response, $this->resultRefused);
+        $refused = null !== $this->refusedResponse && $response === $this->refusedResponse;
+        $tags = RequestEventTags::build($this->context->slug(), $transportName, $method, $id, $params, $this->initRecord?->sessionId(), $revision, $response, $refused);
 
         try {
             $sink->record(RequestEventTags::EVENT, $tags, (microtime(true) - $start) * 1000);
         } catch (\Throwable) {
             // Telemetry must never replace the response.
         }
-
-        return $response;
     }
 
     /**
@@ -492,9 +517,9 @@ final class McpServer
         if (null !== $codec) {
             $projected = $codec->projectResult($method, $revision, (array) $result);
             if ($projected instanceof McpHostReply) {
-                $this->resultRefused = true;
+                $this->refusedResponse = $projected->errorResponse($id);
 
-                return $projected->errorResponse($id);
+                return $this->refusedResponse;
             }
 
             $result = [] === $projected ? new \stdClass() : $projected;

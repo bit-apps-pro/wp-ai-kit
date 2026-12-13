@@ -209,6 +209,92 @@ final class McpServerEventsTest extends TestCase
         );
     }
 
+    /** An early refused `complete()` must not mark the final event: an accepted final result is a plain success. */
+    public function testEarlyRefusalDoesNotLeakIntoAnAcceptedFinalResult(): void
+    {
+        $this->host->early = true;
+        $codec = new EventsCodec();
+        $codec->refuseFirstResult = true;
+
+        $this->server(codec: $codec)->handle($this->message('tools/call', ['name' => 'a']), $this->call, null, self::HTTP);
+
+        self::assertSame(['status' => 'success'], \array_slice($this->only()['tags'], 9, null, true));
+    }
+
+    /** An early refused `complete()` then a host error: the event shows the host error only. */
+    public function testEarlyRefusalDoesNotLeakIntoAHostError(): void
+    {
+        $this->host->early = true;
+        $this->host->reply = McpHostReply::error(JsonRpc::INVALID_PARAMS, 'Tool not found: a');
+        $codec = new EventsCodec();
+        $codec->refuseFirstResult = true;
+
+        $this->server(codec: $codec)->handle($this->message('tools/call', ['name' => 'a']), $this->call, null, self::HTTP);
+
+        $tags = $this->only()['tags'];
+        self::assertSame('Tool not found: a', $tags['failure_reason']);
+        self::assertArrayNotHasKey('error_category', $tags);
+    }
+
+    /** The refusal state resets for each message: a refused one, then a normal one. */
+    public function testRefusalDoesNotCarryToTheNextMessage(): void
+    {
+        $codec = new EventsCodec();
+        $codec->refuseFirstResult = true;
+        $server = $this->server(codec: $codec);
+
+        $server->handle($this->message('tools/list'), $this->call, null, self::HTTP);
+        $this->host->reply = McpHostReply::error(JsonRpc::INTERNAL_ERROR, 'Internal error: The server produced an invalid result.');
+        $server->handle($this->message('tools/call', ['name' => 'a']), $this->call, null, self::HTTP);
+
+        self::assertSame('invalid_handler_result', $this->sink->events[0]['tags']['failure_reason']);
+        self::assertSame('Internal error: The server produced an invalid result.', $this->sink->events[1]['tags']['failure_reason']);
+        self::assertArrayNotHasKey('error_category', $this->sink->events[1]['tags']);
+    }
+
+    /** W-256: a host that throws gets one event, and the same exception propagates. */
+    public function testHostThrowIsRecordedOnceAndRethrown(): void
+    {
+        $this->host->throw = new \RuntimeException('boom');
+
+        try {
+            $this->server()->handle($this->message('tools/call', ['name' => 'a']), $this->call, null, self::HTTP);
+            self::fail('The exception must propagate.');
+        } catch (\RuntimeException $error) {
+            self::assertSame($this->host->throw, $error);
+        }
+
+        self::assertSame(
+            ['component_type' => 'tool', 'tool_name' => 'a', 'status' => 'error', 'error_code' => JsonRpc::INTERNAL_ERROR, 'failure_reason' => 'Internal error: Handler error occurred'],
+            \array_slice($this->only()['tags'], 7, null, true)
+        );
+    }
+
+    /** A kit-mode notification gives no event. */
+    public function testKitModeNotificationGivesNoEvent(): void
+    {
+        $server = new McpServer($this->context(), Kit::boot($this->context())->runner(), new McpServerOptions(eventSink: $this->sink));
+
+        self::assertNull($server->handle(['jsonrpc' => '2.0', 'method' => 'ping'], $this->call));
+        self::assertSame([], $this->sink->events);
+    }
+
+    /** Argument names with `password` are masked. */
+    public function testPasswordArgumentNameIsMasked(): void
+    {
+        $this->server()->handle($this->message('tools/call', ['name' => 'a', 'arguments' => ['user_password' => 'x', 'id' => 1]]), $this->call, null, self::HTTP);
+
+        self::assertSame(['[REDACTED]', 'id'], $this->only()['tags']['params']['arguments_keys']);
+    }
+
+    /** A non-scalar `name` or `uri` is not recorded in the params. */
+    public function testNonScalarNameAndUriAreNotRecorded(): void
+    {
+        $this->server()->handle($this->message('resources/read', ['uri' => ['x'], 'name' => ['secret' => 'v']]), $this->call, null, self::HTTP);
+
+        self::assertSame([], $this->only()['tags']['params']);
+    }
+
     /** W-262: a `remember()` error replaces the response, but the event keeps the handler result. */
     public function testRememberErrorDoesNotChangeTheEvent(): void
     {
@@ -366,6 +452,8 @@ final class EventsHost implements McpHostInterface
 
     public bool $early = false;
 
+    public ?\Throwable $throw = null;
+
     /** @var null|array<string, mixed> */
     public ?array $completed = null;
 
@@ -381,6 +469,10 @@ final class EventsHost implements McpHostInterface
     /** Answer with the preset reply, after an early `complete()` when asked. */
     public function call(string $name, array|object $arguments, McpCallScope $scope): McpHostReply
     {
+        if (null !== $this->throw) {
+            throw $this->throw;
+        }
+
         $reply = $this->reply ?? McpHostReply::result(['content' => [], 'isError' => false]);
         if ($this->early) {
             $result = ['content' => [], 'structuredContent' => ['a', 'b'], 'isError' => false];
@@ -434,6 +526,8 @@ final class EventsCodec implements McpHostCodecInterface
 {
     public bool $refuseResults = false;
 
+    public bool $refuseFirstResult = false;
+
     /** Decode the body as plain JSON. */
     public function decode(string $raw): array|McpHostReply
     {
@@ -449,6 +543,12 @@ final class EventsCodec implements McpHostCodecInterface
     /** Refuse every result when asked; otherwise send it as given. */
     public function projectResult(string $method, string $revision, array $result): array|McpHostReply
     {
+        if ($this->refuseFirstResult) {
+            $this->refuseFirstResult = false;
+
+            return McpHostReply::error(JsonRpc::INTERNAL_ERROR, 'Internal error: The server produced an invalid result.');
+        }
+
         return $this->refuseResults ? McpHostReply::error(JsonRpc::INTERNAL_ERROR, 'Internal error: The server produced an invalid result.') : $result;
     }
 }

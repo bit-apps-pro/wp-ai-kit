@@ -8,9 +8,15 @@ namespace BitApps\AiKit\Mcp\Server;
  * Set through `McpServerOptions` `eventSink`. The server records one `mcp.request`
  * event for each routed request: not for a message it refuses before the method
  * runs (bad envelope, revision, headers, codec `validate()`, unknown method,
- * lifecycle) and not for a notification. The tags carry no argument values and no
- * secrets: argument names that look sensitive are masked. The kit does not know
- * a host's tools, so a host adds its own component tags (for example an ability name).
+ * lifecycle) and not for a notification. Argument values are left out and argument
+ * names that look sensitive are masked; `failure_reason` holds host text, so a host
+ * that logs it redacts it. When the host throws, the server records the event and
+ * rethrows the same exception.
+ *
+ * The tags follow the adapter's key order. The kit cannot know the exception class,
+ * so it omits `error_type`: a host forwarder inserts `error_type` at the adapter's
+ * position, before `error_category`. The kit does not know a host's tools either, so
+ * a host adds its own component tags (for example an ability name).
  * A sink that throws never changes the response: the server drops the exception.
  */
 interface McpEventSinkInterface
