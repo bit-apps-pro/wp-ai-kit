@@ -126,7 +126,8 @@ final class McpServer
      * Handle one decoded JSON-RPC message.
      *
      * With a `revisionSelector` in the options, the server picks the revision from
-     * the message and the transport metadata, and `$revision` is not used.
+     * the message and the transport metadata, and `$revision` is not used. The 2026-07-28 header checks run
+     * only when the metadata names the HTTP transport (`HttpTransport` passes it; the STDIO loop does not).
      *
      * @param mixed                                                      $message
      * @param null|string                                                $revision  the protocol revision the transport selected; null means the latest
@@ -190,6 +191,8 @@ final class McpServer
     /**
      * The error a refused notification would carry (it gets no response), or null.
      *
+     * @internal
+     *
      * @return null|array<string, mixed>
      */
     public function lastRefusedNotification(): ?array
@@ -199,6 +202,8 @@ final class McpServer
 
     /**
      * The revision the selector chose for the last message, even when a later check refused it; null when it chose none or there is no selector.
+     *
+     * @internal
      */
     public function lastRevision(): ?string
     {

@@ -20,6 +20,8 @@ final class JsonRpc
     /**
      * Decode a request body into one message or a batch.
      *
+     * @internal
+     *
      * @return array{ok: bool, batch: bool, messages: array<int, array<string, mixed>>, error: ?array<string, mixed>}
      */
     /** Messages accepted in one batch. */

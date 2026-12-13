@@ -32,6 +32,8 @@ final class McpHostReply
     /**
      * The JSON-RPC response for this reply in the given call.
      *
+     * @internal
+     *
      * @return array<string, mixed>
      */
     public function toResponse(McpCallScope $scope): array

@@ -11,6 +11,8 @@ namespace BitApps\AiKit\Mcp\Server;
  * plain or in the `=?base64?…?=` form. Pure and stateless; the server runs it on
  * HTTP 2026-07-28 messages only, after the revision is selected and before the
  * `_meta` check. `x-mcp-header` argument mirrors are not checked.
+ *
+ * @internal
  */
 final class HeaderChecks
 {

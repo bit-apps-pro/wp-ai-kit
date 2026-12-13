@@ -113,6 +113,8 @@ final class RevisionSelector
      *
      * @param list<mixed> $messages the framed messages of `$body`, decoded with `json_decode($body, true)`
      *
+     * @internal
+     *
      * @return list<mixed>
      */
     public static function keepEmptyCapabilities(array $messages, string $body): array

@@ -63,6 +63,45 @@ final class Revision20260728SelectionTest extends TestCase
         self::assertSame('2025-11-25', $response->get_data()['result']['protocolVersion']);
     }
 
+    /** W-006: with no `legacyEcho` option, a 2026-07-28 proposal still gets the counter-offer. */
+    public function testDefaultLegacyEchoNeverEchoes2026(): void
+    {
+        $options = array_diff_key(self::adapterOptions(), ['legacyEcho' => 1]);
+        $server = McpServer::forHost($this->context(), $this->host, new McpServerOptions(...$options));
+
+        $result = $server->handle($this->initialize('2026-07-28'), ToolContext::forCurrentUser(ToolContext::CHANNEL_MCP))['result'];
+
+        self::assertSame('2025-11-25', $result['protocolVersion']);
+    }
+
+    /** An explicit `legacyEcho` naming 2026-07-28 is refused: it has no `initialize`. */
+    public function testLegacyEchoRefuses2026(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        new McpServerOptions(...(['legacyEcho' => ['2026-07-28', '2025-11-25']] + self::adapterOptions()));
+    }
+
+    /** W-101: a `cursor` param gives the full list and no `nextCursor`. */
+    public function testToolsListIgnoresACursor(): void
+    {
+        $message = $this->toolsList();
+        $message['params'] = ['cursor' => 'abc'];
+
+        $result = $this->post($message)->get_data()['result'];
+
+        self::assertSame(['tools' => []], $result);
+    }
+
+    /** W-186: a 2025 notification with `params: []` still answers 202 with no body. */
+    public function testNotificationWithEmptyListParamsAnswers202(): void
+    {
+        $response = $this->post(['jsonrpc' => '2.0', 'method' => 'notifications/initialized', 'params' => []]);
+
+        self::assertSame(202, $response->get_status());
+        self::assertNull($response->get_data());
+    }
+
     /** W-007, W-008: the header picks the 2025 path, the params pick the answer. */
     public function testInitializeHeaderPicksThePathAndParamsPickTheAnswer(): void
     {

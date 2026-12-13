@@ -13,6 +13,8 @@ namespace BitApps\AiKit\Mcp\Server;
  * so a `_meta` that is not an object is left as is for the codec to refuse.
  *
  * Used by `McpServer` when the options have a `revisionSelector`.
+ *
+ * @internal
  */
 final class ResultDecorator
 {

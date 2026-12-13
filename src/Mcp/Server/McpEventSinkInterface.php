@@ -14,9 +14,13 @@ namespace BitApps\AiKit\Mcp\Server;
  * rethrows the same exception.
  *
  * The tags follow the adapter's key order. The kit cannot know the exception class,
- * so it omits `error_type`: a host forwarder inserts `error_type` at the adapter's
- * position, before `error_category`. The kit does not know a host's tools either, so
- * a host adds its own component tags (for example an ability name).
+ * so it never records `error_type`. A refused projection records the kit's
+ * `error_category`: a host forwarder inserts `error_type` before it. When the host
+ * throws, the kit records neither `error_type` nor `error_category`: a host forwarder
+ * adds both before `status`, in the adapter's order, and needs the exception from
+ * the host side, because the sink runs before the exception reaches the host's catch.
+ * The kit does not know a host's tools either, so a host adds its own component tags
+ * (for example an ability name).
  * A sink that throws never changes the response: the server drops the exception.
  */
 interface McpEventSinkInterface

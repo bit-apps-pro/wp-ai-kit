@@ -50,7 +50,7 @@ final class McpServerOptions
      * @param null|string                      $instructions     sent verbatim; null is the plugin's text plus the untrusted-data guidance
      * @param null|array<string, mixed>        $capabilities     sent as given; null is the kit's capabilities
      * @param list<string>                     $supported        revisions the server serves
-     * @param null|list<string>                $legacyEcho       revisions echoed at `initialize`; null echoes every supported one
+     * @param null|list<string>                $legacyEcho       revisions echoed at `initialize` (never 2026-07-28); null echoes every supported one except 2026-07-28
      * @param string                           $counterOffer     answer to an `initialize` for any other revision
      * @param string                           $batches          `BATCHES_NEVER` or `BATCHES_UP_TO_2025_03_26`
      * @param null|array<string, list<string>> $methods          methods answered per supported revision; null gives every revision the kit's methods
@@ -73,7 +73,7 @@ final class McpServerOptions
         private ?McpInitStoreInterface $initStore = null,
         private ?McpEventSinkInterface $eventSink = null
     ) {
-        $this->legacyEcho = $legacyEcho ?? $supported;
+        $this->legacyEcho = $legacyEcho ?? array_values(array_diff($supported, [RevisionSelector::REVISION_2026_07_28]));
         $this->methods = $methods ?? array_fill_keys($supported, self::KIT_METHODS);
         $this->unlistedMethods = null === $methods ? self::KIT_METHODS : [];
         $this->assertConsistent();
@@ -161,6 +161,7 @@ final class McpServerOptions
         }
 
         $this->assertSubset($this->legacyEcho, 'legacyEcho');
+        $this->assertLegacyEcho();
         $this->assertSubset([$this->counterOffer], 'counterOffer');
         $this->assertSubset($this->revisionSelector?->revisions() ?? [], 'revisionSelector');
 
@@ -177,6 +178,14 @@ final class McpServerOptions
         }
 
         $this->assertMethods();
+    }
+
+    /** 2026-07-28 has no `initialize`, so it is never echoed there. */
+    private function assertLegacyEcho(): void
+    {
+        if (\in_array(RevisionSelector::REVISION_2026_07_28, $this->legacyEcho, true)) {
+            throw new \InvalidArgumentException('legacyEcho cannot name 2026-07-28: it has no initialize.');
+        }
     }
 
     /** @param list<string> $revisions */
