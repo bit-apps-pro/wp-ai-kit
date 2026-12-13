@@ -9,7 +9,8 @@ use BitApps\AiKit\Tools\ToolContext;
  *
  * Used through `McpServer::forHost()`. The kit sends what the host returns as
  * given, so the host is responsible for the tool shape, input checks, rate
- * limits, audit and redaction that `ToolRunner` would otherwise do.
+ * limits, audit and redaction that `ToolRunner` would otherwise do. The kit does
+ * not catch what a host throws: return an `McpHostReply` error for failures.
  */
 interface McpHostInterface
 {

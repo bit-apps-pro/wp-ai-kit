@@ -8,6 +8,7 @@ All notable changes to this package. The format follows
 
 ### Added
 - Host mode for the MCP server: `McpServer::forHost()` lets a plugin list and run its own tools through `McpHostInterface`; output is sent as given, and each call gets an `McpCallScope` (id, revision, method, caller, `complete()`).
+- `HttpTransport::forHost()`: a host mode that skips kit authentication, sets no header and takes every HTTP status from the host's map; notifications answer 202 with no body. `McpCallScope::isNotification()` tells a notification from `id: null`.
 
 ## [2.0.2] - 2026-12-06
 

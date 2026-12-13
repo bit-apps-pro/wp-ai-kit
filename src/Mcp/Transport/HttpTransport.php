@@ -40,6 +40,9 @@ final class HttpTransport
     /** @var callable(): bool */
     private $personalDataAllowed;
 
+    /** @var null|\Closure(array<string, mixed>, ?string): int set in host mode only */
+    private ?\Closure $statusFor = null;
+
     /**
      * @param BearerResolverInterface[] $resolvers
      * @param null|callable(): ?string  $resourceMetadataUrl RFC 9728 document URL when OAuth is on
@@ -54,6 +57,24 @@ final class HttpTransport
     ) {
         $this->resolvers = array_values(array_filter($resolvers, static fn ($r) => $r instanceof BearerResolverInterface));
         $this->personalDataAllowed = $personalDataAllowed ?? static fn () => false;
+    }
+
+    /**
+     * A transport for a host plugin that owns authentication, headers and routing.
+     *
+     * It builds the caller from the user WordPress already resolved, checks no
+     * Origin or content type, sets no header and takes every status from
+     * `$statusFor(jsonRpcResponse, revision)`; a batch gets its highest status.
+     * Notifications answer 202 with no body. The route is the host's to register.
+     *
+     * @param callable(array<string, mixed>, ?string): int $statusFor
+     */
+    public static function forHost(PluginContext $context, McpServer $server, callable $statusFor): self
+    {
+        $transport = new self($context, $server);
+        $transport->statusFor = $statusFor(...);
+
+        return $transport;
     }
 
     /** Called on rest_api_init. */
@@ -157,48 +178,22 @@ final class HttpTransport
     {
         $version = (string) $request->get_header('mcp-protocol-version');
         if ('' !== $version && !McpServer::supports($version)) {
-            return new \WP_REST_Response(JsonRpc::error(null, JsonRpc::INVALID_REQUEST, "Unsupported MCP-Protocol-Version: {$version}"), 400);
+            return $this->refusal(JsonRpc::error(null, JsonRpc::INVALID_REQUEST, "Unsupported MCP-Protocol-Version: {$version}"), null);
         }
 
+        $revision = '' === $version ? null : $version;
         $decoded = JsonRpc::decode((string) $request->get_body());
         if (!$decoded['ok']) {
-            return new \WP_REST_Response($decoded['error'], 400);
+            return $this->refusal($decoded['error'], $revision);
         }
 
         if ($decoded['batch'] && !McpServer::allowsBatches($version)) {
-            return new \WP_REST_Response(JsonRpc::error(null, JsonRpc::INVALID_REQUEST, 'JSON-RPC batches are not supported in this protocol version.'), 400);
+            return $this->refusal(JsonRpc::error(null, JsonRpc::INVALID_REQUEST, 'JSON-RPC batches are not supported in this protocol version.'), $revision);
         }
 
-        $call = $this->toolContext($request);
-        $responses = [];
-        $stepUp = null;
-
-        foreach ($decoded['messages'] as $message) {
-            $response = $this->server->handle($message, $call);
-            if (null !== $response) {
-                $responses[] = $response;
-            }
-
-            $failure = $this->server->lastToolFailure();
-            if (!$decoded['batch'] && null !== $failure && 'insufficient_scope' === $failure['code'] && null !== $this->grant) {
-                $stepUp = $failure['scope'];
-            }
-        }
-
-        if ([] === $responses) {
-            return new \WP_REST_Response(null, 202);
-        }
-
-        $rest = new \WP_REST_Response($decoded['batch'] ? $responses : $responses[0], 200);
-        // Core decides its no-cache headers before a bearer token signs the user in.
-        $rest->header('Cache-Control', 'no-store');
-
-        if (null !== $stepUp) {
-            $rest->set_status(403);
-            $rest->header('WWW-Authenticate', WwwAuthenticate::bearer($this->metadataUrl(), $stepUp, 'insufficient_scope', 'This connection needs the "' . $stepUp . '" scope.'));
-        }
-
-        return $rest;
+        return null === $this->statusFor
+            ? $this->respond($request, $decoded)
+            : $this->respondAsHost($decoded, $revision);
     }
 
     /** @return \WP_REST_Response */
@@ -270,6 +265,88 @@ final class HttpTransport
             false,
             (bool) ($this->personalDataAllowed)()
         );
+    }
+
+    /**
+     * The kit's own answer: Bearer step-up, `Cache-Control` and status 200.
+     *
+     * @param \WP_REST_Request                          $request
+     * @param array{batch: bool, messages: list<mixed>} $decoded
+     */
+    private function respond($request, array $decoded): \WP_REST_Response
+    {
+        $call = $this->toolContext($request);
+        $responses = [];
+        $stepUp = null;
+
+        foreach ($decoded['messages'] as $message) {
+            $response = $this->server->handle($message, $call);
+            if (null !== $response) {
+                $responses[] = $response;
+            }
+
+            $failure = $this->server->lastToolFailure();
+            if (!$decoded['batch'] && null !== $failure && 'insufficient_scope' === $failure['code'] && null !== $this->grant) {
+                $stepUp = $failure['scope'];
+            }
+        }
+
+        if ([] === $responses) {
+            return new \WP_REST_Response(null, 202);
+        }
+
+        $rest = new \WP_REST_Response($decoded['batch'] ? $responses : $responses[0], 200);
+        // Core decides its no-cache headers before a bearer token signs the user in.
+        $rest->header('Cache-Control', 'no-store');
+
+        if (null !== $stepUp) {
+            $rest->set_status(403);
+            $rest->header('WWW-Authenticate', WwwAuthenticate::bearer($this->metadataUrl(), $stepUp, 'insufficient_scope', 'This connection needs the "' . $stepUp . '" scope.'));
+        }
+
+        return $rest;
+    }
+
+    /**
+     * The host's answer: body and status only, no header.
+     *
+     * @param array{batch: bool, messages: list<mixed>} $decoded
+     */
+    private function respondAsHost(array $decoded, ?string $revision): \WP_REST_Response
+    {
+        $call = ToolContext::forCurrentUser(ToolContext::CHANNEL_MCP);
+        $responses = [];
+
+        foreach ($decoded['messages'] as $message) {
+            $response = $this->server->handle($message, $call, $revision);
+            if (null !== $response) {
+                $responses[] = $response;
+            }
+        }
+
+        if ([] === $responses) {
+            return new \WP_REST_Response(null, 202);
+        }
+
+        $status = max(array_map(fn (array $response): int => $this->statusOf($response, $revision), $responses));
+
+        return new \WP_REST_Response($decoded['batch'] ? $responses : $responses[0], $status);
+    }
+
+    /**
+     * A pre-dispatch refusal: 400 in kit mode, the host's status in host mode.
+     *
+     * @param array<string, mixed> $error
+     */
+    private function refusal(array $error, ?string $revision): \WP_REST_Response
+    {
+        return new \WP_REST_Response($error, null === $this->statusFor ? 400 : $this->statusOf($error, $revision));
+    }
+
+    /** @param array<string, mixed> $response */
+    private function statusOf(array $response, ?string $revision): int
+    {
+        return ($this->statusFor)($response, $revision);
     }
 
     private function metadataUrl(): ?string

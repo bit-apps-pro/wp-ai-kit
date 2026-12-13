@@ -95,7 +95,7 @@ final class McpServer
             'initialize'               => $this->finish($id, $this->initialize($params)),
             'ping'                     => $this->finish($id, new \stdClass()),
             'tools/list'               => $this->finish($id, ['tools' => $this->listTools($call)]),
-            'tools/call'               => $this->callTool($id, $params, $call, $revision ?? self::LATEST_PROTOCOL),
+            'tools/call'               => $this->callTool($id, $params, $call, $revision ?? self::LATEST_PROTOCOL, $isNotification),
             'resources/list'           => $this->finish($id, ['resources' => []]),
             'resources/templates/list' => $this->finish($id, ['resourceTemplates' => []]),
             'prompts/list'             => $this->finish($id, ['prompts' => []]),
@@ -190,7 +190,7 @@ final class McpServer
      *
      * @return array<string, mixed>
      */
-    private function callTool($id, array $params, ToolContext $call, string $revision): array
+    private function callTool($id, array $params, ToolContext $call, string $revision, bool $isNotification): array
     {
         $name = $params['name'] ?? null;
         if (!\is_string($name) || '' === $name) {
@@ -203,7 +203,7 @@ final class McpServer
         }
 
         if (null !== $this->host) {
-            $scope = new McpCallScope($id, $revision, 'tools/call', $call, fn ($scopeId, array $result): array => $this->finish($scopeId, $result));
+            $scope = new McpCallScope($id, $revision, 'tools/call', $call, fn ($scopeId, array $result): array => $this->finish($scopeId, $result), $isNotification);
 
             return $this->host->call($name, $arguments ?? [], $scope)->toResponse($scope);
         }

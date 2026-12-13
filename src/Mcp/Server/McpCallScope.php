@@ -16,16 +16,22 @@ final class McpCallScope
      * @param mixed                                                       $id
      * @param \Closure(mixed, array<string, mixed>): array<string, mixed> $finish
      */
-    public function __construct(private $id, private string $revision, private string $method, private ToolContext $toolContext, private \Closure $finish) {}
+    public function __construct(private $id, private string $revision, private string $method, private ToolContext $toolContext, private \Closure $finish, private bool $notification = false) {}
 
     /**
-     * The JSON-RPC request id; null for a notification.
+     * The JSON-RPC request id; null for a notification or an explicit `id: null`.
      *
      * @return mixed
      */
     public function id()
     {
         return $this->id;
+    }
+
+    /** Whether the request has no `id`: the server sends no response body, so the host must not either. */
+    public function isNotification(): bool
+    {
+        return $this->notification;
     }
 
     /** The protocol revision already selected for this request. */
