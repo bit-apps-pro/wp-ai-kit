@@ -87,7 +87,7 @@ final class Revision20260728SelectionTest extends TestCase
     {
         $message = ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'initialize', 'params' => ['_meta' => $this->meta2026()]];
 
-        $response = $this->post($message, ['mcp-protocol-version' => '2026-07-28']);
+        $response = $this->post($message, $this->headers2026('initialize'));
 
         self::assertSame(404, $response->get_status());
         self::assertSame(JsonRpc::error(1, JsonRpc::METHOD_NOT_FOUND, 'Method not found: initialize'), $response->get_data());
@@ -147,7 +147,7 @@ final class Revision20260728SelectionTest extends TestCase
     /** W-036: a 2026 request runs with no session check, and the host sees 2026-07-28. */
     public function testA2026RequestIgnoresASessionHeader(): void
     {
-        $response = $this->post($this->callTool($this->meta2026()), ['mcp-protocol-version' => '2026-07-28', 'mcp-session-id' => 'bogus']);
+        $response = $this->post($this->callTool($this->meta2026()), $this->headers2026('tools/call', ['mcp-name' => 'x', 'mcp-session-id' => 'bogus']));
 
         self::assertSame(200, $response->get_status());
         self::assertSame('2026-07-28', $this->host->scope->revision());
@@ -160,7 +160,7 @@ final class Revision20260728SelectionTest extends TestCase
         $listCapabilities = ['io.modelcontextprotocol/protocolVersion' => '2026-07-28', 'io.modelcontextprotocol/clientCapabilities' => ['elicitation']];
 
         foreach ([null, $missingCapabilities, $listCapabilities, ['io.modelcontextprotocol/clientCapabilities' => []]] as $meta) {
-            $response = $this->post($this->toolsList($meta), ['mcp-protocol-version' => '2026-07-28']);
+            $response = $this->post($this->toolsList($meta), $this->headers2026('tools/list'));
 
             self::assertSame(400, $response->get_status());
             self::assertSame(JsonRpc::error(1, JsonRpc::INVALID_PARAMS, self::META_REFUSAL), $response->get_data());
@@ -172,15 +172,15 @@ final class Revision20260728SelectionTest extends TestCase
     {
         $meta = ['io.modelcontextprotocol/protocolVersion' => '2026-07-28', 'io.modelcontextprotocol/clientCapabilities' => ['elicitation' => []]];
 
-        self::assertSame(200, $this->post($this->toolsList($meta), ['mcp-protocol-version' => '2026-07-28'])->get_status());
-        self::assertSame(200, $this->post($this->toolsList($this->meta2026()), ['mcp-protocol-version' => '2026-07-28'])->get_status());
+        self::assertSame(200, $this->post($this->toolsList($meta), $this->headers2026('tools/list'))->get_status());
+        self::assertSame(200, $this->post($this->toolsList($this->meta2026()), $this->headers2026('tools/list'))->get_status());
     }
 
     /** W-189, W-190: a refused notification answers 400 with no body; a valid one stays 202. */
     public function testRefusedNotificationsAnswer400WithNoBody(): void
     {
-        $refusedMeta = $this->post($this->notification(self::PROTOCOL_2026 + self::LIST_CAPABILITIES), ['mcp-protocol-version' => '2026-07-28']);
-        $refusedScalar = $this->post($this->notification(self::PROTOCOL_2026 + ['io.modelcontextprotocol/clientCapabilities' => 'x']), ['mcp-protocol-version' => '2026-07-28']);
+        $refusedMeta = $this->post($this->notification(self::PROTOCOL_2026 + self::LIST_CAPABILITIES), $this->headers2026('notifications/initialized'));
+        $refusedScalar = $this->post($this->notification(self::PROTOCOL_2026 + ['io.modelcontextprotocol/clientCapabilities' => 'x']), $this->headers2026('notifications/initialized'));
         $refusedHeader = $this->post($this->notification(), ['mcp-protocol-version' => '2099-01-01']);
         $accepted = $this->post($this->notification(), ['mcp-protocol-version' => '2025-11-25']);
 
@@ -193,7 +193,7 @@ final class Revision20260728SelectionTest extends TestCase
     /** W-189 through a codec: a JSON `[]` it keeps as a list refuses a 2026 notification with 400 and no body. */
     public function testCodecListCapabilitiesRefuseA2026Notification(): void
     {
-        $response = $this->postDecoded($this->notification(self::PROTOCOL_2026 + self::LIST_CAPABILITIES), ['mcp-protocol-version' => '2026-07-28']);
+        $response = $this->postDecoded($this->notification(self::PROTOCOL_2026 + self::LIST_CAPABILITIES), $this->headers2026('notifications/initialized'));
 
         self::assertSame([400, null], [$response->get_status(), $response->get_data()]);
     }
@@ -201,7 +201,7 @@ final class Revision20260728SelectionTest extends TestCase
     /** W-178 through a codec: a JSON `[]` refuses a 2026 request with -32602 carrying the request id. */
     public function testCodecListCapabilitiesRefuseA2026RequestWithItsId(): void
     {
-        $response = $this->postDecoded($this->toolsList(self::PROTOCOL_2026 + self::LIST_CAPABILITIES), ['mcp-protocol-version' => '2026-07-28']);
+        $response = $this->postDecoded($this->toolsList(self::PROTOCOL_2026 + self::LIST_CAPABILITIES), $this->headers2026('tools/list'));
 
         self::assertSame(400, $response->get_status());
         self::assertSame(JsonRpc::error(1, JsonRpc::INVALID_PARAMS, self::META_REFUSAL), $response->get_data());
@@ -210,7 +210,7 @@ final class Revision20260728SelectionTest extends TestCase
     /** Through a codec, a JSON `{}` it keeps as `\stdClass` is accepted under 2026. */
     public function testCodecEmptyObjectCapabilitiesAreAccepted(): void
     {
-        self::assertSame(200, $this->postDecoded($this->toolsList($this->meta2026()), ['mcp-protocol-version' => '2026-07-28'])->get_status());
+        self::assertSame(200, $this->postDecoded($this->toolsList($this->meta2026()), $this->headers2026('tools/list'))->get_status());
     }
 
     /** The 2025 path never checks `_meta`: list capabilities there still run. */
@@ -253,13 +253,13 @@ final class Revision20260728SelectionTest extends TestCase
         }
     }
 
-    /** The transport's own header refusal gives way to the per-message -32022 when the server selects revisions. */
+    /** The transport's own header refusal gives way to the per-message -32022, whose status is mapped with no revision. */
     public function testSelectionReplacesTheTransportHeaderRefusal(): void
     {
         $response = $this->post($this->toolsList(), ['mcp-protocol-version' => '1999-01-01']);
 
         self::assertSame($this->unsupported(1, '1999-01-01'), $response->get_data());
-        self::assertSame('1999-01-01', $this->statusCalls[0][1]);
+        self::assertNull($this->statusCalls[0][1]);
     }
 
     /** STDIO and HTTP share one path: with no headers, `_meta` alone selects 2026. */
@@ -350,6 +350,18 @@ final class Revision20260728SelectionTest extends TestCase
             JsonRpc::INVALID_PARAMS   => '2026-07-28' === $revision ? 400 : 200,
             default                   => 400,
         };
+    }
+
+    /**
+     * The 2026-07-28 HTTP headers for a method, plus others.
+     *
+     * @param array<string, string> $extra
+     *
+     * @return array<string, string>
+     */
+    private function headers2026(string $method, array $extra = []): array
+    {
+        return ['mcp-protocol-version' => '2026-07-28', 'mcp-method' => $method] + $extra;
     }
 
     /**

@@ -54,6 +54,9 @@ final class McpServer
     /** The init store's record for the message being handled. */
     private ?McpInitRecord $initRecord = null;
 
+    /** The revision the selector chose for the last message, null when it chose none. */
+    private ?string $lastRevision = null;
+
     private McpServerOptions $options;
 
     /**
@@ -121,6 +124,7 @@ final class McpServer
         $this->lastToolFailure = null;
         $this->lastRefusedNotification = null;
         $this->initRecord = null;
+        $this->lastRevision = null;
 
         if (!\is_array($message)) {
             return JsonRpc::error(null, JsonRpc::INVALID_REQUEST, 'Invalid Request');
@@ -178,6 +182,14 @@ final class McpServer
     }
 
     /**
+     * The revision the selector chose for the last message, even when a later check refused it; null when it chose none or there is no selector.
+     */
+    public function lastRevision(): ?string
+    {
+        return $this->lastRevision;
+    }
+
+    /**
      * The selected revision, the error to send instead, or null when the options select no revision per message.
      *
      * @param array<string, mixed>                                       $message
@@ -193,12 +205,26 @@ final class McpServer
         $header = $transport[self::METADATA_HEADERS]['mcp-protocol-version'] ?? null;
         $header = \is_string($header) ? $header : null;
         $selected = $selector->select($message, $header);
+        $this->lastRevision = \is_string($selected) ? $selected : null;
 
         if (RevisionSelector::REVISION_2026_07_28 === $selected) {
-            return $selector->metaRefusal($message) ?? $selected;
+            return $this->refusal2026($message, $transport, $selector) ?? $selected;
         }
 
         return \is_string($selected) && $this->recallAwaitsInitialize($message) ? $selector->select($message, $header, true) : $selected;
+    }
+
+    /**
+     * The error for a 2026-07-28 message: HTTP header checks first, then the `_meta` check.
+     *
+     * @param array<string, mixed>                                       $message
+     * @param array{transport?: string, headers?: array<string, string>} $transport
+     */
+    private function refusal2026(array $message, array $transport, RevisionSelector $selector): ?McpHostReply
+    {
+        $isHttp = self::TRANSPORT_HTTP === ($transport[self::METADATA_TRANSPORT] ?? null);
+
+        return ($isHttp ? HeaderChecks::refusal($message, $transport[self::METADATA_HEADERS] ?? []) : null) ?? $selector->metaRefusal($message);
     }
 
     /**

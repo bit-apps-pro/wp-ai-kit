@@ -33,7 +33,7 @@ final class HttpTransport
     public const ORIGIN_FILTER = 'bitapps_ai_allowed_origins';
 
     /** Request headers passed to the server as transport metadata. */
-    private const METADATA_HEADERS = ['mcp-protocol-version'];
+    private const METADATA_HEADERS = ['mcp-protocol-version', 'mcp-method', 'mcp-name'];
 
     /** The lowest status of a refused notification. */
     private const REFUSED_NOTIFICATION_STATUS = 400;
@@ -73,6 +73,8 @@ final class HttpTransport
      * It builds the caller from the user WordPress already resolved, checks no
      * Origin or content type, sets no header and takes every status from
      * `$statusFor(jsonRpcResponse, revision)`; a batch gets its highest status.
+     * The revision is the one the server's revision selector chose for the message
+     * (null when it refused the revision), else the `MCP-Protocol-Version` header.
      * Notifications answer 202 with no body; a refused one answers with no body and
      * at least 400. The route is the host's to register.
      * When the server options carry a host codec, its `decode()` reads the body.
@@ -396,14 +398,15 @@ final class HttpTransport
 
         foreach ($decoded['messages'] as $message) {
             $response = $this->server->handle($message, $call, $revision, $metadata);
+            $selected = $this->selectedRevision($revision);
             if (null !== $response) {
                 $responses[] = $response;
-                $statuses[] = $this->statusOf($response, $revision);
+                $statuses[] = $this->statusOf($response, $selected);
             }
 
             $refused = $this->server->lastRefusedNotification();
             if (null !== $refused) {
-                $statuses[] = max(self::REFUSED_NOTIFICATION_STATUS, $this->statusOf($refused, $revision));
+                $statuses[] = max(self::REFUSED_NOTIFICATION_STATUS, $this->statusOf($refused, $selected));
             }
         }
 
@@ -424,6 +427,12 @@ final class HttpTransport
     private function refusal(array $error, ?string $revision): \WP_REST_Response
     {
         return new \WP_REST_Response($error, null === $this->statusFor ? 400 : $this->statusOf($error, $revision));
+    }
+
+    /** The revision the server selected for the last message, or the header revision when it selects none. */
+    private function selectedRevision(?string $headerRevision): ?string
+    {
+        return null === $this->server->options()->revisionSelector() ? $headerRevision : $this->server->lastRevision();
     }
 
     /** @param array<string, mixed> $response */
