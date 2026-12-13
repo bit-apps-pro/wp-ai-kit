@@ -37,9 +37,25 @@ final class McpHostReply
     public function toResponse(McpCallScope $scope): array
     {
         if (null !== $this->error) {
-            return JsonRpc::error($scope->id(), $this->error['code'], $this->error['message'], $this->error['data']);
+            return $this->errorResponse($scope->id());
         }
 
         return $scope->complete((array) $this->result);
+    }
+
+    /**
+     * The JSON-RPC error response for a refusal; a result reply cannot refuse.
+     *
+     * @internal
+     *
+     * @return array<string, mixed>
+     */
+    public function errorResponse(mixed $id): array
+    {
+        if (null === $this->error) {
+            throw new \LogicException('A codec refusal must be an McpHostReply::error().');
+        }
+
+        return JsonRpc::error($id, $this->error['code'], $this->error['message'], $this->error['data']);
     }
 }

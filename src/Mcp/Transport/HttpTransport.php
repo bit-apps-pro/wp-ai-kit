@@ -6,6 +6,7 @@ use BitApps\AiKit\Mcp\Auth\BearerGrant;
 use BitApps\AiKit\Mcp\Auth\BearerResolverInterface;
 use BitApps\AiKit\Mcp\Auth\WwwAuthenticate;
 use BitApps\AiKit\Mcp\Server\JsonRpc;
+use BitApps\AiKit\Mcp\Server\McpHostReply;
 use BitApps\AiKit\Mcp\Server\McpServer;
 use BitApps\AiKit\PluginContext;
 use BitApps\AiKit\Tools\ToolContext;
@@ -66,6 +67,7 @@ final class HttpTransport
      * Origin or content type, sets no header and takes every status from
      * `$statusFor(jsonRpcResponse, revision)`; a batch gets its highest status.
      * Notifications answer 202 with no body. The route is the host's to register.
+     * When the server options carry a host codec, its `decode()` reads the body.
      *
      * @param callable(array<string, mixed>, ?string): int $statusFor
      */
@@ -187,7 +189,7 @@ final class HttpTransport
         }
 
         $revision = '' === $version ? null : $version;
-        $decoded = JsonRpc::decode((string) $request->get_body());
+        $decoded = $this->decode((string) $request->get_body());
         if (!$decoded['ok']) {
             return $this->refusal($decoded['error'], $revision);
         }
@@ -241,6 +243,36 @@ final class HttpTransport
     public function endpointUrl(): string
     {
         return rest_url($this->context->restNamespace() . self::ROUTE);
+    }
+
+    /**
+     * The body as messages: through the host codec in host mode when the server has one, else the kit decoder.
+     *
+     * @return array{ok: bool, batch: bool, messages: array<int, mixed>, error: ?array<string, mixed>}
+     */
+    private function decode(string $body): array
+    {
+        $codec = null === $this->statusFor ? null : $this->server->options()->codec();
+        if (null === $codec) {
+            return JsonRpc::decode($body);
+        }
+
+        $decoded = $codec->decode($body);
+        if ($decoded instanceof McpHostReply) {
+            return ['ok' => false, 'batch' => false, 'messages' => [], 'error' => $decoded->errorResponse(null)];
+        }
+
+        return JsonRpc::frame($decoded, self::isList($decoded));
+    }
+
+    /**
+     * Whether a decoded value is a non-empty JSON list (a batch), not one message.
+     *
+     * @param array<int|string, mixed> $decoded
+     */
+    private static function isList(array $decoded): bool
+    {
+        return [] !== $decoded && array_keys($decoded) === range(0, \count($decoded) - 1);
     }
 
     /** @param \WP_REST_Request $request */

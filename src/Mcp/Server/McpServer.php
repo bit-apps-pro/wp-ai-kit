@@ -52,6 +52,10 @@ final class McpServer
         } else {
             $this->runner = $runner;
         }
+
+        if (null === $this->host && null !== $this->options->codec()) {
+            throw new \InvalidArgumentException('A host codec needs a host server: use McpServer::forHost().');
+        }
     }
 
     /** A server whose tools are listed and run by the host plugin. */
@@ -108,7 +112,7 @@ final class McpServer
         $params = \is_array($message['params'] ?? null) ? $message['params'] : [];
 
         $response = $this->options->answers($method, $revision)
-            ? $this->dispatch($method, $id, $params, $call, $revision)
+            ? $this->codecRefusal($method, $id, $params, $revision) ?? $this->dispatch($method, $id, $params, $call, $revision)
             : JsonRpc::error($id, JsonRpc::METHOD_NOT_FOUND, "Method not found: {$method}");
 
         return $isNotification ? null : $response;
@@ -125,6 +129,19 @@ final class McpServer
     }
 
     /**
+     * The host codec's refusal of this request, if any.
+     *
+     * @param mixed                $id
+     * @param array<string, mixed> $params
+     *
+     * @return null|array<string, mixed>
+     */
+    private function codecRefusal(string $method, $id, array $params, string $revision): ?array
+    {
+        return $this->options->codec()?->validate($method, $params, $revision)?->errorResponse($id);
+    }
+
+    /**
      * Run a method the options allow for this revision.
      *
      * @param mixed                $id
@@ -135,14 +152,14 @@ final class McpServer
     private function dispatch(string $method, $id, array $params, ToolContext $call, string $revision): array
     {
         return match ($method) {
-            'initialize'               => $this->finish($id, $this->initialize($params)),
-            'ping', 'logging/setLevel' => $this->finish($id, new \stdClass()),
-            'tools/list'               => $this->finish($id, ['tools' => $this->listTools($call)]),
+            'initialize'               => $this->finish($id, $method, $revision, $this->initialize($params)),
+            'ping', 'logging/setLevel' => $this->finish($id, $method, $revision, new \stdClass()),
+            'tools/list'               => $this->finish($id, $method, $revision, ['tools' => $this->listTools($call)]),
             'tools/call'               => $this->callTool($id, $params, $call, $revision),
-            'resources/list'           => $this->finish($id, ['resources' => []]),
-            'resources/templates/list' => $this->finish($id, ['resourceTemplates' => []]),
+            'resources/list'           => $this->finish($id, $method, $revision, ['resources' => []]),
+            'resources/templates/list' => $this->finish($id, $method, $revision, ['resourceTemplates' => []]),
             'resources/read'           => $this->resourceNotFound($id, $params, $revision),
-            'prompts/list'             => $this->finish($id, ['prompts' => []]),
+            'prompts/list'             => $this->finish($id, $method, $revision, ['prompts' => []]),
             'prompts/get'              => $this->promptNotFound($id, $params),
             default                    => JsonRpc::error($id, JsonRpc::METHOD_NOT_FOUND, "Method not found: {$method}"),
         };
@@ -235,15 +252,21 @@ final class McpServer
     }
 
     /**
-     * The one path that turns a result into its JSON-RPC response.
+     * The one path that turns a result into its JSON-RPC response, through the host codec's projection if set.
      *
-     * @param mixed $id
-     * @param mixed $result
+     * @param mixed                       $id
+     * @param array<string, mixed>|object $result
      *
      * @return array<string, mixed>
      */
-    private function finish($id, $result): array
+    private function finish($id, string $method, string $revision, $result): array
     {
+        $codec = $this->options->codec();
+        if (null !== $codec) {
+            $projected = $codec->projectResult($method, $revision, (array) $result);
+            $result = [] === $projected ? new \stdClass() : $projected;
+        }
+
         return JsonRpc::result($id, $result);
     }
 
@@ -278,7 +301,7 @@ final class McpServer
         }
 
         if (null !== $this->host) {
-            $scope = new McpCallScope($id, $revision, 'tools/call', $call, fn ($scopeId, array $result): array => $this->finish($scopeId, $result));
+            $scope = new McpCallScope($id, $revision, 'tools/call', $call, fn ($scopeId, array $result): array => $this->finish($scopeId, 'tools/call', $revision, $result));
 
             return $this->host->call($name, $arguments ?? [], $scope)->toResponse($scope);
         }
@@ -293,6 +316,6 @@ final class McpServer
             $this->lastToolFailure = ['code' => (string) $result->errorCode(), 'scope' => $result->meta('required_scope')];
         }
 
-        return $this->finish($id, $result->toMcp());
+        return $this->finish($id, 'tools/call', $revision, $result->toMcp());
     }
 }

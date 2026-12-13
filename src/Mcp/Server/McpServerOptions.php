@@ -45,6 +45,7 @@ final class McpServerOptions
      * @param string                           $counterOffer answer to an `initialize` for any other revision
      * @param string                           $batches      `BATCHES_NEVER` or `BATCHES_UP_TO_2025_03_26`
      * @param null|array<string, list<string>> $methods      methods answered per supported revision; null gives every revision the kit's methods
+     * @param null|McpHostCodecInterface       $codec        the host's decoder, validator and result projection (host mode only); null keeps the kit's
      */
     public function __construct(
         private ?array $serverInfo = null,
@@ -54,7 +55,8 @@ final class McpServerOptions
         ?array $legacyEcho = null,
         private string $counterOffer = McpServer::LATEST_PROTOCOL,
         private string $batches = self::BATCHES_UP_TO_2025_03_26,
-        ?array $methods = null
+        ?array $methods = null,
+        private ?McpHostCodecInterface $codec = null
     ) {
         $this->legacyEcho = $legacyEcho ?? $supported;
         $this->methods = $methods ?? array_fill_keys($supported, self::KIT_METHODS);
@@ -83,6 +85,12 @@ final class McpServerOptions
     public function capabilities(): ?array
     {
         return $this->capabilities;
+    }
+
+    /** The host's codec, if any. */
+    public function codec(): ?McpHostCodecInterface
+    {
+        return $this->codec;
     }
 
     public function supports(string $revision): bool

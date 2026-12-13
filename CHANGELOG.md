@@ -10,6 +10,7 @@ All notable changes to this package. The format follows
 - Host mode for the MCP server: `McpServer::forHost()` lets a plugin list and run its own tools through `McpHostInterface`; output is sent as given, and each call gets an `McpCallScope` (id, revision, method, caller, `complete()`).
 - `HttpTransport::forHost()`: a host mode that skips kit authentication, sets no header and takes every HTTP status from the host's map; notifications answer 202 with no body.
 - `McpServerOptions` for `McpServer::forHost()`: server info, instructions, capabilities, supported and echoed revisions, batch policy and the methods answered per revision. `McpServerOptions::defaults()` keeps today's output.
+- `McpHostCodecInterface`, set through `McpServerOptions` (host mode only): the host decodes each HTTP body, validates each request before it runs and projects every result (`McpCallScope::complete()` included); without a codec nothing changes.
 
 ## [2.0.2] - 2026-12-06
 
