@@ -9,8 +9,9 @@ namespace BitApps\AiKit\Mcp\Server;
  * selects 2026-07-28. Otherwise the `_meta` value (or else the header) must be
  * 2025-11-25 or a legacy revision, all served on the 2025-11-25 path; any other value
  * is refused with -32022. A message that names no revision is on the 2025-11-25 path
- * (the stateless rule). Pure: it reads arrays only, so object-type rules on the raw
- * JSON (`[]` against `{}`) are the host codec's.
+ * (the stateless rule). Pure and stateless: a JSON `{}` at the client capabilities
+ * path must reach it as `\stdClass` (see `McpHostCodecInterface::decode()` and
+ * `keepEmptyCapabilities()`), so a JSON `[]` there, a list, is refused.
  *
  * Opt in through `McpServerOptions` `revisionSelector`.
  */
@@ -100,11 +101,36 @@ final class RevisionSelector
         $meta = self::meta($message);
         $capabilities = $meta[self::META_CLIENT_CAPABILITIES] ?? null;
 
-        if (self::REVISION_2026_07_28 === ($meta[self::META_PROTOCOL_VERSION] ?? null) && \is_array($capabilities) && !self::isNonEmptyList($capabilities)) {
+        if (self::REVISION_2026_07_28 === ($meta[self::META_PROTOCOL_VERSION] ?? null) && self::isObject($capabilities)) {
             return null;
         }
 
         return McpHostReply::error(JsonRpc::INVALID_PARAMS, self::META_MESSAGE);
+    }
+
+    /**
+     * The messages with each empty JSON object at the client capabilities path kept as `\stdClass`, for a decoder that makes arrays.
+     *
+     * @param list<mixed> $messages the framed messages of `$body`, decoded with `json_decode($body, true)`
+     *
+     * @return list<mixed>
+     */
+    public static function keepEmptyCapabilities(array $messages, string $body): array
+    {
+        $tree = null;
+        foreach ($messages as $index => $message) {
+            if (!\is_array($message) || [] !== (self::meta($message)[self::META_CLIENT_CAPABILITIES] ?? null)) {
+                continue;
+            }
+
+            $tree ??= json_decode($body);
+            $raw = \is_array($tree) ? ($tree[$index] ?? null) : $tree;
+            if (($raw->params->_meta->{self::META_CLIENT_CAPABILITIES} ?? null) instanceof \stdClass) {
+                $messages[$index]['params']['_meta'][self::META_CLIENT_CAPABILITIES] = new \stdClass();
+            }
+        }
+
+        return $messages;
     }
 
     /** Whether a revision is served on the 2025-11-25 path. */
@@ -128,13 +154,13 @@ final class RevisionSelector
         return \is_array($meta) ? $meta : [];
     }
 
-    /**
-     * A JSON list decodes to a PHP list; only an empty one is ambiguous with `{}`.
-     *
-     * @param array<int|string, mixed> $value
-     */
-    private static function isNonEmptyList(array $value): bool
+    /** Whether a decoded value was a JSON object: a `\stdClass` or a non-empty array that is not a list. */
+    private static function isObject(mixed $value): bool
     {
-        return [] !== $value && array_keys($value) === range(0, \count($value) - 1);
+        if ($value instanceof \stdClass) {
+            return true;
+        }
+
+        return \is_array($value) && [] !== $value && array_keys($value) !== range(0, \count($value) - 1);
     }
 }

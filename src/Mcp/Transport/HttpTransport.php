@@ -8,6 +8,7 @@ use BitApps\AiKit\Mcp\Auth\WwwAuthenticate;
 use BitApps\AiKit\Mcp\Server\JsonRpc;
 use BitApps\AiKit\Mcp\Server\McpHostReply;
 use BitApps\AiKit\Mcp\Server\McpServer;
+use BitApps\AiKit\Mcp\Server\RevisionSelector;
 use BitApps\AiKit\PluginContext;
 use BitApps\AiKit\Tools\ToolContext;
 
@@ -261,7 +262,7 @@ final class HttpTransport
     {
         $codec = null === $this->statusFor ? null : $this->server->options()->codec();
         if (null === $codec) {
-            return JsonRpc::decode($body);
+            return $this->kitDecode($body);
         }
 
         $decoded = $codec->decode($body);
@@ -274,6 +275,21 @@ final class HttpTransport
         }
 
         return JsonRpc::frame($decoded, str_starts_with(ltrim($body), '['));
+    }
+
+    /**
+     * The kit decoder's result; with a revision selector, empty object capabilities stay `\stdClass` as the codec contract asks.
+     *
+     * @return array{ok: bool, batch: bool, messages: array<int, mixed>, error: ?array<string, mixed>}
+     */
+    private function kitDecode(string $body): array
+    {
+        $decoded = JsonRpc::decode($body);
+        if (!$decoded['ok'] || null === $this->server->options()->revisionSelector()) {
+            return $decoded;
+        }
+
+        return ['messages' => RevisionSelector::keepEmptyCapabilities($decoded['messages'], $body)] + $decoded;
     }
 
     /**

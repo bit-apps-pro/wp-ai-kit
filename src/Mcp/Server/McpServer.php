@@ -69,6 +69,10 @@ final class McpServer
         if (null === $this->host && null !== $this->options->codec()) {
             throw new \InvalidArgumentException('A host codec needs a host server: use McpServer::forHost().');
         }
+
+        if (null === $this->host && null !== $this->options->revisionSelector()) {
+            throw new \InvalidArgumentException('A revision selector needs a host server: use McpServer::forHost().');
+        }
     }
 
     /** A server whose tools are listed and run by the host plugin. */

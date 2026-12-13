@@ -18,6 +18,9 @@ interface McpHostCodecInterface
     /**
      * The decoded body: one message, a list of messages for a batch, or a JSON-RPC error to send as given.
      *
+     * Messages are arrays, except that an empty JSON object at `params._meta` `io.modelcontextprotocol/clientCapabilities`
+     * stays a `\stdClass`, so the `RevisionSelector` can refuse a JSON `[]` there.
+     *
      * @return array<int|string, mixed>|McpHostReply an error reply only
      */
     public function decode(string $raw): array|McpHostReply;
