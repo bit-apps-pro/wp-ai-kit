@@ -74,7 +74,7 @@ final class HttpTransport
      * Origin or content type, sets no header and takes every status from
      * `$statusFor(jsonRpcResponse, revision)`; a batch gets its highest status.
      * The revision is the one the server's revision selector chose for the message
-     * (null when it refused the revision), else the `MCP-Protocol-Version` header.
+     * (null when the server selected none), else the `MCP-Protocol-Version` header.
      * Notifications answer 202 with no body; a refused one answers with no body and
      * at least 400. The route is the host's to register.
      * When the server options carry a host codec, its `decode()` reads the body.

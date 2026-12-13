@@ -95,6 +95,33 @@ final class Revision20260728HeaderTest extends TestCase
         }
     }
 
+    /** A non-ASCII Mcp-Name must use base64, even when it equals the body name. */
+    public function testNonAsciiNameHeaderMustBeBase64(): void
+    {
+        $message = $this->callTool();
+        $message['params']['name'] = 'café';
+
+        $this->assertMismatch(self::NAME_MISMATCH, $this->post($message, $this->headers(['mcp-name' => 'café'])));
+        self::assertSame(200, $this->post($message, $this->headers(['mcp-name' => '=?base64?' . base64_encode('café') . '?=']))->get_status());
+    }
+
+    /** Base64 is strict: a stray character in the payload is invalid, though a lenient decoder would skip it. */
+    public function testNameHeaderBase64IsStrict(): void
+    {
+        $noisy = '=?base64?' . base64_encode(self::TOOL) . '*?=';
+
+        $this->assertMismatch(self::NAME_MISMATCH, $this->post($this->callTool(), $this->headers(['mcp-name' => $noisy])));
+    }
+
+    /** A tools/call with no name and no Mcp-Name header does not match. */
+    public function testMissingNameAndHeaderDoNotMatch(): void
+    {
+        $message = $this->callTool();
+        unset($message['params']['name']);
+
+        $this->assertMismatch(self::NAME_MISMATCH, $this->post($message, $this->headers(['mcp-name' => null])));
+    }
+
     /** W-069: Mcp-Name in its base64 form is decoded and accepted. */
     public function testNameHeaderAcceptsTheBase64Form(): void
     {
@@ -174,6 +201,15 @@ final class Revision20260728HeaderTest extends TestCase
         $this->post(self::LIST_2025, ['mcp-protocol-version' => '2099-01-01']);
 
         self::assertSame(['2025-11-25', '2026-07-28', null], array_column($this->statusCalls, 1));
+    }
+
+    /** A message the server drops before selecting a revision gets a null revision, not the last one. */
+    public function testStatusMapRevisionResetsBetweenMessages(): void
+    {
+        $this->post($this->callTool(), $this->headers());
+        $this->post(['jsonrpc' => '2.0', 'id' => 3, 'method' => 5], ['mcp-protocol-version' => '2026-07-28']);
+
+        self::assertSame(['2026-07-28', null], array_column($this->statusCalls, 1));
     }
 
     /** The checks are pure: no header bag, no mismatch for a method without a name rule. */
