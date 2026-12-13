@@ -59,6 +59,9 @@ final class McpServer
     /** The revision the selector chose for the last message, null when it chose none. */
     private ?string $lastRevision = null;
 
+    /** Whether the host codec refused the result of the message being handled. */
+    private bool $resultRefused = false;
+
     private McpServerOptions $options;
 
     /** Shapes results per revision; set only with a revision selector. */
@@ -134,6 +137,7 @@ final class McpServer
         $this->lastRefusedNotification = null;
         $this->initRecord = null;
         $this->lastRevision = null;
+        $this->resultRefused = false;
 
         if (!\is_array($message)) {
             return JsonRpc::error(null, JsonRpc::INVALID_REQUEST, 'Invalid Request');
@@ -160,7 +164,7 @@ final class McpServer
         $params = \is_array($message['params'] ?? null) ? $message['params'] : [];
 
         $response = $this->options->answers($method, $revision)
-            ? $this->codecRefusal($method, $id, $params, $revision) ?? $this->dispatch($method, $id, $params, $call, $revision)
+            ? $this->codecRefusal($method, $id, $params, $revision) ?? $this->dispatchObserved($method, $id, $params, $call, $revision, $transport, $isNotification)
             : JsonRpc::error($id, JsonRpc::METHOD_NOT_FOUND, "Method not found: {$method}");
 
         if ('initialize' === $method && !isset($response['error'])) {
@@ -301,6 +305,36 @@ final class McpServer
     private function codecRefusal(string $method, $id, array $params, string $revision): ?array
     {
         return $this->options->codec()?->validate($method, $params, $revision)?->errorResponse($id);
+    }
+
+    /**
+     * Run a method and record its `mcp.request` event; a notification and a server with no sink record none.
+     *
+     * @param mixed                                                      $id
+     * @param array<string, mixed>                                       $params
+     * @param array{transport?: string, headers?: array<string, string>} $transport
+     *
+     * @return array<string, mixed>
+     */
+    private function dispatchObserved(string $method, $id, array $params, ToolContext $call, string $revision, array $transport, bool $isNotification): array
+    {
+        $sink = $this->options->eventSink();
+        if (null === $sink || $isNotification) {
+            return $this->dispatch($method, $id, $params, $call, $revision);
+        }
+
+        $start = microtime(true);
+        $response = $this->dispatch($method, $id, $params, $call, $revision);
+        $transportName = strtoupper($transport[self::METADATA_TRANSPORT] ?? 'unknown');
+        $tags = RequestEventTags::build($this->context->slug(), $transportName, $method, $id, $params, $this->initRecord?->sessionId(), $revision, $response, $this->resultRefused);
+
+        try {
+            $sink->record(RequestEventTags::EVENT, $tags, (microtime(true) - $start) * 1000);
+        } catch (\Throwable) {
+            // Telemetry must never replace the response.
+        }
+
+        return $response;
     }
 
     /**
@@ -458,6 +492,8 @@ final class McpServer
         if (null !== $codec) {
             $projected = $codec->projectResult($method, $revision, (array) $result);
             if ($projected instanceof McpHostReply) {
+                $this->resultRefused = true;
+
                 return $projected->errorResponse($id);
             }
 

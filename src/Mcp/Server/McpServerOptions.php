@@ -57,6 +57,7 @@ final class McpServerOptions
      * @param null|McpHostCodecInterface       $codec            the host's decoder, validator and result projection (host mode only); null keeps the kit's
      * @param null|RevisionSelector            $revisionSelector chooses each message's revision from its `_meta` and headers; null keeps the transport's
      * @param null|McpInitStoreInterface       $initStore        keeps 2025 `initialize` params for later requests (needs `revisionSelector`); null keeps none
+     * @param null|McpEventSinkInterface       $eventSink        receives one `mcp.request` event per routed request; null records none
      */
     public function __construct(
         private ?array $serverInfo = null,
@@ -69,7 +70,8 @@ final class McpServerOptions
         ?array $methods = null,
         private ?McpHostCodecInterface $codec = null,
         private ?RevisionSelector $revisionSelector = null,
-        private ?McpInitStoreInterface $initStore = null
+        private ?McpInitStoreInterface $initStore = null,
+        private ?McpEventSinkInterface $eventSink = null
     ) {
         $this->legacyEcho = $legacyEcho ?? $supported;
         $this->methods = $methods ?? array_fill_keys($supported, self::KIT_METHODS);
@@ -116,6 +118,12 @@ final class McpServerOptions
     public function initStore(): ?McpInitStoreInterface
     {
         return $this->initStore;
+    }
+
+    /** The event sink, if any. */
+    public function eventSink(): ?McpEventSinkInterface
+    {
+        return $this->eventSink;
     }
 
     public function supports(string $revision): bool
