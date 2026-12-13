@@ -1,0 +1,45 @@
+<?php
+
+namespace BitApps\AiKit\Mcp\Server;
+
+/**
+ * What a host answers to a call: a finished result or a JSON-RPC error.
+ */
+final class McpHostReply
+{
+    /**
+     * @param null|array<string, mixed>                           $result
+     * @param null|array{code: int, message: string, data: mixed} $error
+     */
+    private function __construct(private ?array $result, private ?array $error) {}
+
+    /**
+     * A finished result, sent as given.
+     *
+     * @param array<string, mixed> $result
+     */
+    public static function result(array $result): self
+    {
+        return new self($result, null);
+    }
+
+    /** A JSON-RPC error; `data` is left out when null. */
+    public static function error(int $code, string $message, mixed $data = null): self
+    {
+        return new self(null, ['code' => $code, 'message' => $message, 'data' => $data]);
+    }
+
+    /**
+     * The JSON-RPC response for this reply in the given call.
+     *
+     * @return array<string, mixed>
+     */
+    public function toResponse(McpCallScope $scope): array
+    {
+        if (null !== $this->error) {
+            return JsonRpc::error($scope->id(), $this->error['code'], $this->error['message'], $this->error['data']);
+        }
+
+        return $scope->complete((array) $this->result);
+    }
+}

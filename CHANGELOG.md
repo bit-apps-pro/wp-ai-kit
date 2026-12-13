@@ -6,6 +6,9 @@ All notable changes to this package. The format follows
 
 ## [Unreleased]
 
+### Added
+- Host mode for the MCP server: `McpServer::forHost()` lets a plugin list and run its own tools through `McpHostInterface`; output is sent as given, and each call gets an `McpCallScope` (id, revision, method, caller, `complete()`).
+
 ## [2.0.2] - 2026-12-06
 
 ### Changed
