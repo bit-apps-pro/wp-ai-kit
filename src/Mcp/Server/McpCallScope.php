@@ -16,8 +16,9 @@ final class McpCallScope
      * @param mixed                                                       $id
      * @param \Closure(mixed, array<string, mixed>): array<string, mixed> $finish
      * @param array<string, mixed>                                        $clientParams
+     * @param array<string, mixed>                                        $params
      */
-    public function __construct(private $id, private string $revision, private string $method, private ToolContext $toolContext, private \Closure $finish, private array $clientParams = []) {}
+    public function __construct(private $id, private string $revision, private string $method, private ToolContext $toolContext, private \Closure $finish, private array $clientParams = [], private array $params = []) {}
 
     /**
      * The JSON-RPC request id; null for a notification or an explicit `id: null`.
@@ -55,6 +56,16 @@ final class McpCallScope
     public function clientParams(): array
     {
         return $this->clientParams;
+    }
+
+    /**
+     * The request's own `params` as decoded, such as `requestState` and `inputResponses`; empty when built without them.
+     *
+     * @return array<string, mixed>
+     */
+    public function params(): array
+    {
+        return $this->params;
     }
 
     /**

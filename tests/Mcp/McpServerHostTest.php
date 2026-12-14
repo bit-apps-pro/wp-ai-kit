@@ -110,6 +110,34 @@ final class McpServerHostTest extends TestCase
         self::assertSame($this->call, $scope->toolContext());
     }
 
+    /** The scope carries the request's own params, continuation keys included. */
+    public function testScopeCarriesTheRequestParams(): void
+    {
+        $params = ['name' => 'x', 'arguments' => ['id' => 1], 'requestState' => 'abc', 'inputResponses' => ['q' => ['action' => 'accept']]];
+        $this->send(['id' => 1, 'method' => 'tools/call', 'params' => $params]);
+
+        self::assertSame($params, $this->host->scope->params());
+    }
+
+    /** A call without continuation keys shows none of them in the scope params. */
+    public function testScopeParamsHoldNoContinuationKeysWhenAbsent(): void
+    {
+        $this->send(['id' => 1, 'method' => 'tools/call', 'params' => ['name' => 'x']]);
+        $params = $this->host->scope->params();
+
+        self::assertSame(['name' => 'x'], $params);
+        self::assertArrayNotHasKey('requestState', $params);
+        self::assertArrayNotHasKey('inputResponses', $params);
+    }
+
+    /** A scope built without params reports an empty array. */
+    public function testScopeParamsDefaultToEmpty(): void
+    {
+        $scope = new McpCallScope(1, McpServer::LATEST_PROTOCOL, 'tools/call', $this->call, static fn ($id, array $result): array => $result);
+
+        self::assertSame([], $scope->params());
+    }
+
     /** Without a selected revision the scope reports the latest one. */
     public function testScopeRevisionDefaultsToTheLatestProtocol(): void
     {

@@ -564,7 +564,7 @@ final class McpServer
         }
 
         if (null !== $this->host) {
-            $scope = new McpCallScope($id, $revision, 'tools/call', $call, fn ($scopeId, array $result): array => $this->finish($scopeId, 'tools/call', $revision, $result), $this->initRecord?->params() ?? []);
+            $scope = new McpCallScope($id, $revision, 'tools/call', $call, fn ($scopeId, array $result): array => $this->finish($scopeId, 'tools/call', $revision, $result), $this->initRecord?->params() ?? [], $params);
 
             return $this->host->call($name, $arguments ?? [], $scope)->toResponse($scope);
         }
