@@ -269,7 +269,7 @@ final class HttpTransport
 
         $decoded = $codec->decode($body);
         if ($decoded instanceof McpHostReply) {
-            return ['ok' => false, 'batch' => false, 'messages' => [], 'error' => $decoded->errorResponse(null)];
+            return ['ok' => false, 'batch' => false, 'messages' => [], 'error' => $decoded->decodeRefusalResponse()];
         }
 
         if ([] === $decoded) {

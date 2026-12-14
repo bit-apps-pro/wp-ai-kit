@@ -33,6 +33,14 @@ final class McpServerTest extends TestCase
         $this->call = new ToolContext(ToolContext::CHANNEL_MCP, 3);
     }
 
+    /** Without a host an empty method stays an Invalid Request. */
+    public function testEmptyMethodIsInvalidRequestWithoutAHost(): void
+    {
+        $response = $this->send(['id' => 5, 'method' => '']);
+
+        self::assertSame(['jsonrpc' => '2.0', 'id' => 5, 'error' => ['code' => -32600, 'message' => 'Invalid Request']], $response);
+    }
+
     public function testInitializeNegotiatesTheProtocolAndExplainsUntrustedData(): void
     {
         $known = $this->send(['id' => 1, 'method' => 'initialize', 'params' => ['protocolVersion' => '2025-06-18']]);

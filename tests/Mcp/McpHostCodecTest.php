@@ -153,6 +153,40 @@ final class McpHostCodecTest extends TestCase
         self::assertTrue(JsonRpc::decode('[' . implode(',', array_fill(0, 20, $single)) . ']')['ok']);
     }
 
+    /** A decode refusal that carries the request id answers with that id; without one it answers null. */
+    public function testDecodeRefusalKeepsTheRequestId(): void
+    {
+        $this->codec->decoded = McpHostReply::error(JsonRpc::INVALID_REQUEST, 'Invalid Request', null, 7);
+        $withId = $this->transport->handle($this->request('{}'));
+        $this->codec->decoded = McpHostReply::error(JsonRpc::INVALID_REQUEST, 'Invalid Request');
+        $withoutId = $this->transport->handle($this->request('{}'));
+
+        self::assertSame(7, $withId->get_data()['id']);
+        self::assertArrayHasKey('id', $withoutId->get_data());
+        self::assertNull($withoutId->get_data()['id']);
+    }
+
+    /** An empty method in host mode reaches the host codec's validate() and its refusal is sent with the id. */
+    public function testEmptyMethodReachesTheHostCodec(): void
+    {
+        $this->codec->refusal = McpHostReply::error(JsonRpc::INVALID_REQUEST, 'Invalid Request: method');
+
+        $response = $this->server->handle(['jsonrpc' => '2.0', 'id' => 9, 'method' => ''], $this->call());
+
+        self::assertSame([['', [], McpServer::LATEST_PROTOCOL]], $this->codec->validateCalls);
+        self::assertSame(9, $response['id']);
+        self::assertSame('Invalid Request: method', $response['error']['message']);
+    }
+
+    /** An empty method that the host codec accepts is an unknown method. */
+    public function testEmptyMethodTheCodecAcceptsIsMethodNotFound(): void
+    {
+        $response = $this->server->handle(['jsonrpc' => '2.0', 'id' => 9, 'method' => ''], $this->call());
+
+        self::assertSame(JsonRpc::METHOD_NOT_FOUND, $response['error']['code']);
+        self::assertSame(9, $response['id']);
+    }
+
     /** validate() runs once per request, before routing, with the method, params and revision. */
     public function testValidateRunsOnceBeforeRouting(): void
     {

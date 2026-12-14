@@ -151,7 +151,7 @@ final class McpServer
         $id = $message['id'] ?? null;
         $method = $message['method'] ?? null;
 
-        if ('2.0' !== ($message['jsonrpc'] ?? null) || !\is_string($method) || '' === $method) {
+        if ('2.0' !== ($message['jsonrpc'] ?? null) || !\is_string($method) || ('' === $method && null === $this->host)) {
             return $isNotification ? null : JsonRpc::error($id, JsonRpc::INVALID_REQUEST, 'Invalid Request');
         }
 
@@ -169,7 +169,7 @@ final class McpServer
 
         $response = $this->options->answers($method, $revision)
             ? $this->codecRefusal($method, $id, $params, $revision) ?? $this->dispatchObserved($method, $id, $params, $call, $revision, $transport, $isNotification)
-            : JsonRpc::error($id, JsonRpc::METHOD_NOT_FOUND, "Method not found: {$method}");
+            : $this->unanswered($method, $id, $params, $revision);
 
         if ('initialize' === $method && !isset($response['error'])) {
             $response = $this->remember($id, $params, $revision) ?? $response;
@@ -300,6 +300,21 @@ final class McpServer
         }
 
         return $response;
+    }
+
+    /**
+     * The error for a method this revision does not answer; the host codec still sees an empty method first.
+     *
+     * @param mixed                $id
+     * @param array<string, mixed> $params
+     *
+     * @return array<string, mixed>
+     */
+    private function unanswered(string $method, $id, array $params, string $revision): array
+    {
+        $refusal = '' === $method ? $this->codecRefusal($method, $id, $params, $revision) : null;
+
+        return $refusal ?? JsonRpc::error($id, JsonRpc::METHOD_NOT_FOUND, "Method not found: {$method}");
     }
 
     /**
