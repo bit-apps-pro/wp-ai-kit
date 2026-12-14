@@ -62,6 +62,9 @@ final class McpServer
     /** The revision the selector chose for the last message, null when it chose none. */
     private ?string $lastRevision = null;
 
+    /** The revision `route()` ran the last message under, null before it chose one. */
+    private ?string $routedRevision = null;
+
     /** The error response of the last result the host codec refused, for the message being handled. */
     private ?array $refusedResponse = null;
 
@@ -189,6 +192,26 @@ final class McpServer
     }
 
     /**
+     * The internal error for a body the host codec could not decode (null id, no exception text); records one event.
+     *
+     * @internal
+     *
+     * @param array{transport?: string, headers?: array<string, string>} $transport
+     *
+     * @return array<string, mixed>
+     */
+    public function answerDecodeThrow(\Throwable $error, array $transport, ?string $revision): array
+    {
+        $response = JsonRpc::error(null, JsonRpc::INTERNAL_ERROR, self::HANDLER_ERROR);
+        $sink = $this->options->eventSink();
+        if (null !== $sink) {
+            $this->recordEvent($sink, '', null, [], $revision ?? self::LATEST_PROTOCOL, $transport, $response, microtime(true), $error);
+        }
+
+        return $response;
+    }
+
+    /**
      * Route one decoded JSON-RPC message.
      *
      * @param mixed                                                      $message
@@ -203,6 +226,7 @@ final class McpServer
         $this->initRecord = null;
         $this->lastRevision = null;
         $this->refusedResponse = null;
+        $this->routedRevision = null;
 
         if (!\is_array($message)) {
             return JsonRpc::error(null, JsonRpc::INVALID_REQUEST, 'Invalid Request');
@@ -226,15 +250,12 @@ final class McpServer
         }
 
         $revision = $selected ?? $revision ?? self::LATEST_PROTOCOL;
+        $this->routedRevision = $revision;
         $params = \is_array($message['params'] ?? null) ? $message['params'] : [];
 
         $response = $this->options->answers($method, $revision)
             ? $this->codecRefusal($method, $id, $params, $revision) ?? $this->dispatchObserved($method, $id, $params, $call, $revision, $transport, $isNotification)
             : JsonRpc::error($id, JsonRpc::METHOD_NOT_FOUND, "Method not found: {$method}");
-
-        if ('initialize' === $method && !isset($response['error'])) {
-            $response = $this->remember($id, $params, $revision) ?? $response;
-        }
 
         return $isNotification ? null : $response;
     }
@@ -345,7 +366,7 @@ final class McpServer
     }
 
     /**
-     * Run a method and record its `mcp.request` event; a notification and a server with no sink record none.
+     * Run a method and record its `mcp.request` event; a notification and a server with no sink record none. A successful `initialize` is remembered here, so a store that throws gives one error event.
      *
      * @param mixed                                                      $id
      * @param array<string, mixed>                                       $params
@@ -357,13 +378,16 @@ final class McpServer
     {
         $sink = $this->options->eventSink();
         if (null === $sink || $isNotification) {
-            return $this->dispatch($method, $id, $params, $call, $revision);
+            $response = $this->dispatch($method, $id, $params, $call, $revision);
+
+            return $this->remembered($method, $id, $params, $revision, $response) ?? $response;
         }
 
         $start = microtime(true);
 
         try {
             $response = $this->dispatch($method, $id, $params, $call, $revision);
+            $remembered = $this->remembered($method, $id, $params, $revision, $response);
         } catch (\Throwable $error) {
             if (null === $this->host) {
                 $this->recordEvent($sink, $method, $id, $params, $revision, $transport, JsonRpc::error($id, JsonRpc::INTERNAL_ERROR, self::HANDLER_ERROR), $start);
@@ -374,7 +398,21 @@ final class McpServer
 
         $this->recordEvent($sink, $method, $id, $params, $revision, $transport, $response, $start);
 
-        return $response;
+        return $remembered ?? $response;
+    }
+
+    /**
+     * The init store's error response for a successful `initialize`, if any.
+     *
+     * @param mixed                $id
+     * @param array<string, mixed> $params
+     * @param array<string, mixed> $response
+     *
+     * @return null|array<string, mixed>
+     */
+    private function remembered(string $method, $id, array $params, string $revision, array $response): ?array
+    {
+        return 'initialize' === $method && !isset($response['error']) ? $this->remember($id, $params, $revision) : null;
     }
 
     /**
@@ -396,14 +434,14 @@ final class McpServer
         $sink = $this->options->eventSink();
         if (null !== $sink) {
             $params = \is_array($message['params'] ?? null) ? $message['params'] : [];
-            $this->recordEvent($sink, (string) $message['method'], $id, $params, $this->lastRevision ?? $revision ?? self::LATEST_PROTOCOL, $transport, $response, $start, $error);
+            $this->recordEvent($sink, (string) $message['method'], $id, $params, $this->routedRevision ?? $this->lastRevision ?? $revision ?? self::LATEST_PROTOCOL, $transport, $response, $start, $error);
         }
 
         return $response;
     }
 
     /**
-     * Send one `mcp.request` event to the sink, after the host's throwable if it has one; a sink that throws never changes the outcome.
+     * Send one `mcp.request` event to the sink, after the host's throwable if it has one. A `hostFailed()` that throws still gets its event recorded, then propagates; a `record()` that throws never changes the outcome.
      *
      * @param mixed                                                      $id
      * @param array<string, mixed>                                       $params
@@ -420,10 +458,12 @@ final class McpServer
             if (null !== $hostError && $sink instanceof McpHostFailureObserverInterface) {
                 $sink->hostFailed($hostError);
             }
-
-            $sink->record(RequestEventTags::EVENT, $tags, (microtime(true) - $start) * 1000);
-        } catch (\Throwable) {
-            // Telemetry must never replace the response.
+        } finally {
+            try {
+                $sink->record(RequestEventTags::EVENT, $tags, (microtime(true) - $start) * 1000);
+            } catch (\Throwable) {
+                // Telemetry must never replace the response.
+            }
         }
     }
 

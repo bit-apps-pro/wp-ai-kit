@@ -280,6 +280,46 @@ final class McpServerEventsTest extends TestCase
         self::assertSame([$this->host->throw, 'record'], $sink->calls);
     }
 
+    /** A throwing `remember()` gives one `error` event (after the throwable) and the internal error, not a success event too. */
+    public function testAThrowingRememberRecordsExactlyOneErrorEvent(): void
+    {
+        $sink = new ObservingSink();
+        $this->store->rememberThrow = new \RuntimeException('write failed');
+
+        $response = $this->server(sink: $sink)->handle($this->message('initialize', self::CLIENT_PARAMS), $this->call, null, self::HTTP);
+
+        self::assertSame(JsonRpc::error(1, JsonRpc::INTERNAL_ERROR, 'Internal error: Handler error occurred'), $response);
+        self::assertSame([$this->store->rememberThrow, 'record'], $sink->calls);
+        self::assertSame('error', $sink->tags[0]['status']);
+    }
+
+    /** A `hostFailed()` that throws still lets `record()` run, and its exception propagates. */
+    public function testAThrowingObserverStillGetsTheEventAndPropagates(): void
+    {
+        $sink = new ObservingSink();
+        $sink->observerThrow = new \DomainException('observer bug');
+        $this->host->throw = new \RuntimeException('boom');
+
+        try {
+            $this->server(sink: $sink)->handle($this->message('tools/call', ['name' => 'a']), $this->call, null, self::HTTP);
+            self::fail('The observer exception must propagate.');
+        } catch (\DomainException $caught) {
+            self::assertSame($sink->observerThrow, $caught);
+        }
+
+        self::assertSame(['record'], $sink->calls);
+    }
+
+    /** The event on a host throw carries the revision the request ran under. */
+    public function testHostThrowEventCarriesTheRoutedRevision(): void
+    {
+        $this->host->throw = new \RuntimeException('boom');
+
+        $this->server()->handle($this->message('tools/call', ['name' => 'a', '_meta' => self::meta2026()]), $this->call, null, self::STDIO);
+
+        self::assertSame('2026-07-28', $this->only()['tags']['revision']);
+    }
+
     /** A host `tools()` throw answers the same error. */
     public function testAThrowingToolListAnswersTheInternalError(): void
     {
@@ -343,7 +383,10 @@ final class McpServerEventsTest extends TestCase
             remove_filter(Contract::toolProvidersHook('bit-demo'), $provider);
         }
 
-        self::assertSame('error', $this->only()['tags']['status']);
+        self::assertSame(
+            ['status' => 'error', 'error_code' => JsonRpc::INTERNAL_ERROR, 'failure_reason' => 'Internal error: Handler error occurred'],
+            \array_slice($this->only()['tags'], 7, null, true)
+        );
     }
 
     /** A kit-mode notification gives no event. */
@@ -527,16 +570,26 @@ final class ObservingSink implements McpEventSinkInterface, McpHostFailureObserv
     /** @var list<string|\Throwable> */
     public array $calls = [];
 
-    /** Keep the throwable. */
+    /** @var list<array<string, mixed>> */
+    public array $tags = [];
+
+    public ?\Throwable $observerThrow = null;
+
+    /** Keep the throwable, or throw. */
     public function hostFailed(\Throwable $error): void
     {
+        if (null !== $this->observerThrow) {
+            throw $this->observerThrow;
+        }
+
         $this->calls[] = $error;
     }
 
-    /** Keep that the event came. */
+    /** Keep that the event came, and its tags. */
     public function record(string $event, array $tags, ?float $durationMs): void
     {
         $this->calls[] = 'record';
+        $this->tags[] = $tags;
     }
 }
 
@@ -603,11 +656,17 @@ final class EventsStore implements McpInitStoreInterface
 
     public ?\Throwable $recallThrow = null;
 
+    public ?\Throwable $rememberThrow = null;
+
     public bool $requiresInitialize = false;
 
     /** The preset reply. */
     public function remember(array $params): ?McpHostReply
     {
+        if (null !== $this->rememberThrow) {
+            throw $this->rememberThrow;
+        }
+
         return $this->rememberReply;
     }
 

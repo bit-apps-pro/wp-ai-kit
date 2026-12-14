@@ -4,9 +4,12 @@ namespace BitApps\AiKit\Tests\Mcp;
 
 use BitApps\AiKit\Mcp\Server\JsonRpc;
 use BitApps\AiKit\Mcp\Server\McpCallScope;
+use BitApps\AiKit\Mcp\Server\McpEventSinkInterface;
+use BitApps\AiKit\Mcp\Server\McpHostCodecInterface;
 use BitApps\AiKit\Mcp\Server\McpHostInterface;
 use BitApps\AiKit\Mcp\Server\McpHostReply;
 use BitApps\AiKit\Mcp\Server\McpServer;
+use BitApps\AiKit\Mcp\Server\McpServerOptions;
 use BitApps\AiKit\Mcp\Transport\HttpTransport;
 use BitApps\AiKit\Tests\TestCase;
 use BitApps\AiKit\Tools\ToolContext;
@@ -147,6 +150,21 @@ final class HttpTransportHostTest extends TestCase
         self::assertSame(401, $transport->authorize($this->request('{}'))->get_error_data()['status']);
     }
 
+    /** A host codec whose `decode()` throws is answered with the internal error (null id, no text) and one event. */
+    public function testAThrowingCodecDecodeAnswersTheInternalErrorWithOneEvent(): void
+    {
+        $sink = new HostTransportSink();
+        $options = new McpServerOptions(codec: new ThrowingDecodeCodec(), eventSink: $sink);
+        $transport = HttpTransport::forHost($this->context(), McpServer::forHost($this->context(), $this->host, $options), static fn (array $response): int => isset($response['error']) ? 500 : 200);
+
+        $response = $transport->handle($this->request('{"jsonrpc":"2.0","id":1,"method":"ping"}'));
+
+        self::assertSame(500, $response->get_status());
+        self::assertSame(JsonRpc::error(null, JsonRpc::INTERNAL_ERROR, 'Internal error: Handler error occurred'), $response->get_data());
+        self::assertCount(1, $sink->events);
+        self::assertSame('error', $sink->events[0]['status']);
+    }
+
     /** @param callable(array<string, mixed>, ?string): int $statusFor */
     private function transport(callable $statusFor): HttpTransport
     {
@@ -187,5 +205,48 @@ final class HostTransportHost implements McpHostInterface
         $this->scope = $scope;
 
         return McpHostReply::result(['content' => []]);
+    }
+}
+
+/**
+ * A sink that keeps each event's tags.
+ *
+ * @internal
+ */
+final class HostTransportSink implements McpEventSinkInterface
+{
+    /** @var list<array<string, mixed>> */
+    public array $events = [];
+
+    /** Keep the tags. */
+    public function record(string $event, array $tags, ?float $durationMs): void
+    {
+        $this->events[] = $tags;
+    }
+}
+
+/**
+ * A codec whose `decode()` throws.
+ *
+ * @internal
+ */
+final class ThrowingDecodeCodec implements McpHostCodecInterface
+{
+    /** Throw. */
+    public function decode(string $raw): array|McpHostReply
+    {
+        throw new \RuntimeException('codec failed /var/www');
+    }
+
+    /** Allow every request. */
+    public function validate(string $method, array $params, string $revision): ?McpHostReply
+    {
+        return null;
+    }
+
+    /** Send the result as given. */
+    public function projectResult(string $method, string $revision, array $result): array|McpHostReply
+    {
+        return $result;
     }
 }

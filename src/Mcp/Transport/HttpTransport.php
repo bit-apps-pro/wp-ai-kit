@@ -199,7 +199,7 @@ final class HttpTransport
         }
 
         $revision = '' === $version ? null : $version;
-        $decoded = $this->decode((string) $request->get_body());
+        $decoded = $this->decode((string) $request->get_body(), $revision, self::metadata($request));
         if (!$decoded['ok']) {
             return $this->refusal($decoded['error'], $revision);
         }
@@ -258,16 +258,23 @@ final class HttpTransport
     /**
      * The body as messages: through the host codec in host mode when the server has one, else the kit decoder.
      *
+     * @param array{transport: string, headers: array<string, string>} $transport
+     *
      * @return array{ok: bool, batch: bool, messages: array<int, mixed>, error: ?array<string, mixed>}
      */
-    private function decode(string $body): array
+    private function decode(string $body, ?string $revision, array $transport): array
     {
         $codec = null === $this->statusFor ? null : $this->server->options()->codec();
         if (null === $codec) {
             return $this->kitDecode($body);
         }
 
-        $decoded = $codec->decode($body);
+        try {
+            $decoded = $codec->decode($body);
+        } catch (\Throwable $error) {
+            return ['ok' => false, 'batch' => false, 'messages' => [], 'error' => $this->server->answerDecodeThrow($error, $transport, $revision)];
+        }
+
         if ($decoded instanceof McpHostReply) {
             return ['ok' => false, 'batch' => false, 'messages' => [], 'error' => $decoded->decodeRefusalResponse()];
         }
