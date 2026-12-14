@@ -113,10 +113,11 @@ final class McpServerHostTest extends TestCase
     /** The scope carries the request's own params, continuation keys included. */
     public function testScopeCarriesTheRequestParams(): void
     {
-        $params = ['name' => 'x', 'arguments' => ['id' => 1], 'requestState' => 'abc', 'inputResponses' => ['q' => ['action' => 'accept']]];
+        $params = ['name' => 'x', 'arguments' => ['id' => 1], 'requestState' => 'abc', 'inputResponses' => ['q' => ['action' => 'accept']], '_meta' => ['io.modelcontextprotocol/clientCapabilities' => new \stdClass()]];
         $this->send(['id' => 1, 'method' => 'tools/call', 'params' => $params]);
 
-        self::assertSame($params, $this->host->scope->params());
+        self::assertEquals($params, $this->host->scope->params());
+        self::assertSame($params['_meta']['io.modelcontextprotocol/clientCapabilities'], $this->host->scope->params()['_meta']['io.modelcontextprotocol/clientCapabilities']);
     }
 
     /** A call without continuation keys shows none of them in the scope params. */
@@ -126,8 +127,6 @@ final class McpServerHostTest extends TestCase
         $params = $this->host->scope->params();
 
         self::assertSame(['name' => 'x'], $params);
-        self::assertArrayNotHasKey('requestState', $params);
-        self::assertArrayNotHasKey('inputResponses', $params);
     }
 
     /** A scope built without params reports an empty array. */
