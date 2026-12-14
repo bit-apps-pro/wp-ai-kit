@@ -554,7 +554,7 @@ final class McpServer
     private function callTool($id, array $params, ToolContext $call, string $revision): array
     {
         $name = $params['name'] ?? null;
-        if (!\is_string($name) || '' === $name) {
+        if (!\is_string($name) || ('' === $name && null === $this->host)) {
             return JsonRpc::error($id, JsonRpc::INVALID_PARAMS, 'tools/call requires a tool name');
         }
 

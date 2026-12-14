@@ -164,6 +164,37 @@ final class McpServerHostTest extends TestCase
         self::assertNull($this->host->scope);
     }
 
+    /** An empty tool name goes to the host, which decides what it means. */
+    public function testEmptyToolNameReachesTheHost(): void
+    {
+        $this->host->reply = McpHostReply::error(JsonRpc::INVALID_PARAMS, 'Tool not found: ');
+
+        $response = $this->send(['id' => 1, 'method' => 'tools/call', 'params' => ['name' => '', 'arguments' => new \stdClass()]]);
+
+        self::assertSame('', $this->host->calledName);
+        self::assertSame(wp_json_encode(['jsonrpc' => '2.0', 'id' => 1, 'error' => ['code' => JsonRpc::INVALID_PARAMS, 'message' => 'Tool not found: ']]), wp_json_encode($response));
+    }
+
+    /** A missing or non-string tool name is still refused before the host is asked. */
+    public function testMissingOrNonStringToolNameIsRefusedInHostMode(): void
+    {
+        foreach ([[], ['name' => null], ['name' => 5], ['name' => ['x']]] as $params) {
+            $response = $this->send(['id' => 1, 'method' => 'tools/call', 'params' => $params]);
+            self::assertSame('tools/call requires a tool name', $response['error']['message']);
+        }
+        self::assertNull($this->host->scope);
+    }
+
+    /** Kit mode keeps refusing an empty tool name. */
+    public function testKitModeStillRefusesAnEmptyToolName(): void
+    {
+        $runner = Kit::boot($this->context())->mcpServer();
+
+        $response = $runner->handle(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => '']], $this->call);
+
+        self::assertSame('tools/call requires a tool name', $response['error']['message']);
+    }
+
     /** A tools/call notification is dropped before the host is asked. */
     public function testToolsCallNotificationSendsNothing(): void
     {
