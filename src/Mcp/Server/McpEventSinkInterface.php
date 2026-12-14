@@ -10,15 +10,16 @@ namespace BitApps\AiKit\Mcp\Server;
  * runs (bad envelope, revision, headers, codec `validate()`, unknown method,
  * lifecycle) and not for a notification. Argument values are left out and argument
  * names that look sensitive are masked; `failure_reason` holds host text, so a host
- * that logs it redacts it. When the host throws, the server records the event and
- * rethrows the same exception.
+ * that logs it redacts it. When the host throws, the server answers -32603 "Internal error:
+ * Handler error occurred" with the request id, records the event, and sends no exception text to the client
+ * (kit mode records the event and rethrows the same exception).
  *
  * The tags follow the adapter's key order. The kit cannot know the exception class,
  * so it never records `error_type`. A refused projection records the kit's
  * `error_category`: a host forwarder inserts `error_type` before it. When the host
  * throws, the kit records neither `error_type` nor `error_category`: a host forwarder
- * adds both before `status`, in the adapter's order, and needs the exception from
- * the host side, because the sink runs before the exception reaches the host's catch.
+ * adds both before `status`, in the adapter's order. A sink that also implements
+ * `McpHostFailureObserverInterface` gets the exception in `hostFailed()` just before `record()`.
  * The kit does not know a host's tools either, so a host adds its own component tags
  * (for example an ability name).
  * A sink that throws never changes the response: the server drops the exception.

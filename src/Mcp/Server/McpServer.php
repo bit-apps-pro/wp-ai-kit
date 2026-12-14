@@ -126,8 +126,14 @@ final class McpServer
      * Handle one decoded JSON-RPC message.
      *
      * With a `revisionSelector` in the options, the server picks the revision from
-     * the message and the transport metadata, and `$revision` is not used. The 2026-07-28 header checks run
-     * only when the metadata names the HTTP transport (`HttpTransport` passes it; the STDIO loop does not).
+     * the message and the transport metadata, and `$revision` is not used.
+     *
+     * In host mode a throw from the host or its init store is answered with -32603 "Internal error: Handler error
+     * occurred" (no exception text, the request id kept, nothing for a notification), after the event sink got
+     * the throwable through `McpHostFailureObserverInterface`; in kit mode the exception propagates.
+     *
+     * The 2026-07-28 header checks run only when the metadata names the HTTP transport
+     * (`HttpTransport` passes it; the STDIO loop does not).
      *
      * @param mixed                                                      $message
      * @param null|string                                                $revision  the protocol revision the transport selected; null means the latest
@@ -136,6 +142,61 @@ final class McpServer
      * @return null|array<string, mixed> the response, or null for notifications
      */
     public function handle($message, ToolContext $call, ?string $revision = null, array $transport = []): ?array
+    {
+        $start = microtime(true);
+
+        try {
+            return $this->route($message, $call, $revision, $transport);
+        } catch (\Throwable $error) {
+            if (null === $this->host || !\is_array($message)) {
+                throw $error;
+            }
+
+            return $this->answerHostThrow($error, $message, $revision, $transport, $start);
+        }
+    }
+
+    /**
+     * Code and required scope of the last refused tools/call, if any; always null for a host.
+     *
+     * @return null|array{code: string, scope: ?string}
+     */
+    public function lastToolFailure(): ?array
+    {
+        return $this->lastToolFailure;
+    }
+
+    /**
+     * The error a refused notification would carry (it gets no response), or null.
+     *
+     * @internal
+     *
+     * @return null|array<string, mixed>
+     */
+    public function lastRefusedNotification(): ?array
+    {
+        return $this->lastRefusedNotification;
+    }
+
+    /**
+     * The revision the selector chose for the last message, even when a later check refused it; null when it chose none or there is no selector.
+     *
+     * @internal
+     */
+    public function lastRevision(): ?string
+    {
+        return $this->lastRevision;
+    }
+
+    /**
+     * Route one decoded JSON-RPC message.
+     *
+     * @param mixed                                                      $message
+     * @param array{transport?: string, headers?: array<string, string>} $transport
+     *
+     * @return null|array<string, mixed>
+     */
+    private function route($message, ToolContext $call, ?string $revision, array $transport): ?array
     {
         $this->lastToolFailure = null;
         $this->lastRefusedNotification = null;
@@ -176,38 +237,6 @@ final class McpServer
         }
 
         return $isNotification ? null : $response;
-    }
-
-    /**
-     * Code and required scope of the last refused tools/call, if any; always null for a host.
-     *
-     * @return null|array{code: string, scope: ?string}
-     */
-    public function lastToolFailure(): ?array
-    {
-        return $this->lastToolFailure;
-    }
-
-    /**
-     * The error a refused notification would carry (it gets no response), or null.
-     *
-     * @internal
-     *
-     * @return null|array<string, mixed>
-     */
-    public function lastRefusedNotification(): ?array
-    {
-        return $this->lastRefusedNotification;
-    }
-
-    /**
-     * The revision the selector chose for the last message, even when a later check refused it; null when it chose none or there is no selector.
-     *
-     * @internal
-     */
-    public function lastRevision(): ?string
-    {
-        return $this->lastRevision;
     }
 
     /**
@@ -336,7 +365,9 @@ final class McpServer
         try {
             $response = $this->dispatch($method, $id, $params, $call, $revision);
         } catch (\Throwable $error) {
-            $this->recordEvent($sink, $method, $id, $params, $revision, $transport, JsonRpc::error($id, JsonRpc::INTERNAL_ERROR, self::HANDLER_ERROR), $start);
+            if (null === $this->host) {
+                $this->recordEvent($sink, $method, $id, $params, $revision, $transport, JsonRpc::error($id, JsonRpc::INTERNAL_ERROR, self::HANDLER_ERROR), $start);
+            }
 
             throw $error;
         }
@@ -347,20 +378,49 @@ final class McpServer
     }
 
     /**
-     * Send one `mcp.request` event to the sink; a sink that throws never changes the outcome.
+     * The internal error for a host throw: the event goes to the sink first, a notification gets no answer.
+     *
+     * @param array<string, mixed>                                       $message
+     * @param array{transport?: string, headers?: array<string, string>} $transport
+     *
+     * @return null|array<string, mixed>
+     */
+    private function answerHostThrow(\Throwable $error, array $message, ?string $revision, array $transport, float $start): ?array
+    {
+        if (!\array_key_exists('id', $message)) {
+            return null;
+        }
+
+        $id = $message['id'];
+        $response = JsonRpc::error($id, JsonRpc::INTERNAL_ERROR, self::HANDLER_ERROR);
+        $sink = $this->options->eventSink();
+        if (null !== $sink) {
+            $params = \is_array($message['params'] ?? null) ? $message['params'] : [];
+            $this->recordEvent($sink, (string) $message['method'], $id, $params, $this->lastRevision ?? $revision ?? self::LATEST_PROTOCOL, $transport, $response, $start, $error);
+        }
+
+        return $response;
+    }
+
+    /**
+     * Send one `mcp.request` event to the sink, after the host's throwable if it has one; a sink that throws never changes the outcome.
      *
      * @param mixed                                                      $id
      * @param array<string, mixed>                                       $params
      * @param array{transport?: string, headers?: array<string, string>} $transport
      * @param array<string, mixed>                                       $response
      */
-    private function recordEvent(McpEventSinkInterface $sink, string $method, $id, array $params, string $revision, array $transport, array $response, float $start): void
+    private function recordEvent(McpEventSinkInterface $sink, string $method, $id, array $params, string $revision, array $transport, array $response, float $start, ?\Throwable $hostError = null): void
     {
         $transportName = strtoupper($transport[self::METADATA_TRANSPORT] ?? 'unknown');
         $refused = null !== $this->refusedResponse && $response === $this->refusedResponse;
         $tags = RequestEventTags::build($this->context->slug(), $transportName, $method, $id, $params, $this->initRecord?->sessionId(), $revision, $response, $refused);
 
         try {
+            if (null !== $hostError && $sink instanceof McpHostFailureObserverInterface) {
+                $sink->hostFailed($hostError);
+            }
+
             $sink->record(RequestEventTags::EVENT, $tags, (microtime(true) - $start) * 1000);
         } catch (\Throwable) {
             // Telemetry must never replace the response.

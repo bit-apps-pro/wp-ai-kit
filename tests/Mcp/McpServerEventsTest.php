@@ -2,11 +2,13 @@
 
 namespace BitApps\AiKit\Tests\Mcp;
 
+use BitApps\AiKit\Contract;
 use BitApps\AiKit\Kit;
 use BitApps\AiKit\Mcp\Server\JsonRpc;
 use BitApps\AiKit\Mcp\Server\McpCallScope;
 use BitApps\AiKit\Mcp\Server\McpEventSinkInterface;
 use BitApps\AiKit\Mcp\Server\McpHostCodecInterface;
+use BitApps\AiKit\Mcp\Server\McpHostFailureObserverInterface;
 use BitApps\AiKit\Mcp\Server\McpHostInterface;
 use BitApps\AiKit\Mcp\Server\McpHostReply;
 use BitApps\AiKit\Mcp\Server\McpInitRecord;
@@ -252,22 +254,96 @@ final class McpServerEventsTest extends TestCase
         self::assertArrayNotHasKey('error_category', $this->sink->events[1]['tags']);
     }
 
-    /** W-256: a host that throws gets one event, and the same exception propagates. */
-    public function testHostThrowIsRecordedOnceAndRethrown(): void
+    /** W-256: a host that throws is answered with the adapter's internal error and the request id, and gets one event. */
+    public function testHostThrowAnswersTheInternalErrorAndIsRecordedOnce(): void
     {
-        $this->host->throw = new \RuntimeException('boom');
+        $this->host->throw = new \RuntimeException('boom /var/www');
 
-        try {
-            $this->server()->handle($this->message('tools/call', ['name' => 'a']), $this->call, null, self::HTTP);
-            self::fail('The exception must propagate.');
-        } catch (\RuntimeException $error) {
-            self::assertSame($this->host->throw, $error);
-        }
+        $response = $this->server()->handle($this->message('tools/call', ['name' => 'a']), $this->call, null, self::HTTP);
 
+        self::assertSame(JsonRpc::error(1, JsonRpc::INTERNAL_ERROR, 'Internal error: Handler error occurred'), $response);
+        self::assertStringNotContainsString('boom', wp_json_encode($response));
         self::assertSame(
             ['component_type' => 'tool', 'tool_name' => 'a', 'status' => 'error', 'error_code' => JsonRpc::INTERNAL_ERROR, 'failure_reason' => 'Internal error: Handler error occurred'],
             \array_slice($this->only()['tags'], 7, null, true)
         );
+    }
+
+    /** The sink hears of the throwable before the event, so the host can tag the event. */
+    public function testASinkThatObservesHostFailuresGetsTheThrowableBeforeTheEvent(): void
+    {
+        $sink = new ObservingSink();
+        $this->host->throw = new \RuntimeException('boom');
+
+        $this->server(sink: $sink)->handle($this->message('tools/call', ['name' => 'a']), $this->call, null, self::HTTP);
+
+        self::assertSame([$this->host->throw, 'record'], $sink->calls);
+    }
+
+    /** A host `tools()` throw answers the same error. */
+    public function testAThrowingToolListAnswersTheInternalError(): void
+    {
+        $this->host->listThrow = new \LogicException('visibility read failed');
+
+        $response = $this->server()->handle($this->message('tools/list'), $this->call, null, self::HTTP);
+
+        self::assertSame(JsonRpc::error(1, JsonRpc::INTERNAL_ERROR, 'Internal error: Handler error occurred'), $response);
+        self::assertSame('error', $this->only()['tags']['status']);
+    }
+
+    /** An init store that throws on recall answers the same error, with the request id and the throwable handed over. */
+    public function testAThrowingInitStoreAnswersTheInternalError(): void
+    {
+        $sink = new ObservingSink();
+        $this->store->recallThrow = new \RuntimeException('delete failed');
+
+        $response = $this->server(sink: $sink)->handle($this->message('tools/list'), $this->call, null, self::HTTP);
+
+        self::assertSame(JsonRpc::error(1, JsonRpc::INTERNAL_ERROR, 'Internal error: Handler error occurred'), $response);
+        self::assertSame([$this->store->recallThrow, 'record'], $sink->calls);
+    }
+
+    /** A host throw with no sink still answers the internal error. */
+    public function testAHostThrowWithoutASinkStillAnswers(): void
+    {
+        $this->host->throw = new \RuntimeException('boom');
+
+        $response = $this->server(withSink: false)->handle($this->message('tools/call', ['name' => 'a']), $this->call, null, self::HTTP);
+
+        self::assertSame(JsonRpc::INTERNAL_ERROR, $response['error']['code']);
+    }
+
+    /** A throw while handling a notification answers nothing and records no event. */
+    public function testAHostThrowOnANotificationAnswersNothing(): void
+    {
+        $this->store->recallThrow = new \RuntimeException('delete failed');
+
+        $response = $this->server()->handle(['jsonrpc' => '2.0', 'method' => 'tools/list'], $this->call, null, self::HTTP);
+
+        self::assertNull($response);
+        self::assertSame([], $this->sink->events);
+    }
+
+    /** Kit mode keeps today's behaviour: one event, then the same exception propagates. */
+    public function testKitModeThrowIsRecordedOnceAndRethrown(): void
+    {
+        $error = new \RuntimeException('provider failed');
+        $provider = static function () use ($error): void {
+            throw $error;
+        };
+        add_filter(Contract::toolProvidersHook('bit-demo'), $provider);
+        $server = new McpServer($this->context(), Kit::boot($this->context())->runner(), new McpServerOptions(eventSink: $this->sink));
+
+        try {
+            $server->handle($this->message('tools/list'), $this->call);
+            self::fail('The exception must propagate.');
+        } catch (\RuntimeException $caught) {
+            self::assertSame($error, $caught);
+        } finally {
+            remove_filter(Contract::toolProvidersHook('bit-demo'), $provider);
+        }
+
+        self::assertSame('error', $this->only()['tags']['status']);
     }
 
     /** A kit-mode notification gives no event. */
@@ -387,7 +463,7 @@ final class McpServerEventsTest extends TestCase
         return $this->sink->events[0];
     }
 
-    private function server(?McpHostCodecInterface $codec = null, bool $withStore = true, bool $withSink = true): McpServer
+    private function server(?McpHostCodecInterface $codec = null, bool $withStore = true, bool $withSink = true, ?McpEventSinkInterface $sink = null): McpServer
     {
         $legacy = ['initialize', 'ping', 'tools/list', 'tools/call', 'resources/read', 'prompts/get'];
         $current = ['ping', 'tools/list', 'tools/call', 'server/discover', 'resources/read', 'prompts/get'];
@@ -400,7 +476,7 @@ final class McpServerEventsTest extends TestCase
             codec: $codec,
             revisionSelector: new RevisionSelector(),
             initStore: $withStore ? $this->store : null,
-            eventSink: $withSink ? $this->sink : null
+            eventSink: $withSink ? ($sink ?? $this->sink) : null
         ));
     }
 
@@ -442,6 +518,29 @@ final class EventsSink implements McpEventSinkInterface
 }
 
 /**
+ * A sink that also takes the host's throwable, and keeps the order of its calls.
+ *
+ * @internal
+ */
+final class ObservingSink implements McpEventSinkInterface, McpHostFailureObserverInterface
+{
+    /** @var list<string|\Throwable> */
+    public array $calls = [];
+
+    /** Keep the throwable. */
+    public function hostFailed(\Throwable $error): void
+    {
+        $this->calls[] = $error;
+    }
+
+    /** Keep that the event came. */
+    public function record(string $event, array $tags, ?float $durationMs): void
+    {
+        $this->calls[] = 'record';
+    }
+}
+
+/**
  * A host with a preset reply; `early` makes it call `complete()` before it returns.
  *
  * @internal
@@ -454,15 +553,21 @@ final class EventsHost implements McpHostInterface
 
     public ?\Throwable $throw = null;
 
+    public ?\Throwable $listThrow = null;
+
     /** @var null|array<string, mixed> */
     public ?array $completed = null;
 
     /** @var list<array<string, mixed>> */
     public array $completedAll = [];
 
-    /** No tools. */
+    /** No tools, or the preset throw. */
     public function tools(ToolContext $call): array
     {
+        if (null !== $this->listThrow) {
+            throw $this->listThrow;
+        }
+
         return [];
     }
 
@@ -496,6 +601,8 @@ final class EventsStore implements McpInitStoreInterface
 
     public ?McpHostReply $rememberReply = null;
 
+    public ?\Throwable $recallThrow = null;
+
     public bool $requiresInitialize = false;
 
     /** The preset reply. */
@@ -504,9 +611,13 @@ final class EventsStore implements McpInitStoreInterface
         return $this->rememberReply;
     }
 
-    /** The preset record. */
+    /** The preset record, or the preset throw. */
     public function recall(): ?McpInitRecord
     {
+        if (null !== $this->recallThrow) {
+            throw $this->recallThrow;
+        }
+
         return $this->record;
     }
 

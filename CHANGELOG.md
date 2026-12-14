@@ -19,6 +19,7 @@ All notable changes to this package. The format follows
 - Host mode: `McpHostReply::error()` takes an optional request id that a host codec's decode refusal answers with (default `null`, as before), and an empty `method` answers -32601 "Method not found: " (with or without a codec) instead of the kit's Invalid Request; kit mode is unchanged.
 - `McpCallScope::params()`: the `tools/call` request's own `params` as decoded (`requestState`, `inputResponses` included), passed by the server in host mode; kit mode is unchanged.
 - Host mode: a `tools/call` with an empty string `name` reaches `McpHostInterface::call()` (the host answers); a missing or non-string name is still refused, and kit mode is unchanged.
+- Host mode: a throw from the host or its init store is answered with -32603 "Internal error: Handler error occurred" (request id kept, no exception text, nothing for a notification) instead of propagating, and the event sink gets the throwable through the new `McpHostFailureObserverInterface::hostFailed()` just before `record()`; kit mode still rethrows. This supersedes "rethrown" in the event sink entry above for host mode.
 
 ## [2.0.2] - 2026-12-06
 
