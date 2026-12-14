@@ -254,15 +254,12 @@ final class McpServerEventsTest extends TestCase
         self::assertArrayNotHasKey('error_category', $this->sink->events[1]['tags']);
     }
 
-    /** W-256: a host that throws is answered with the adapter's internal error and the request id, and gets one event. */
-    public function testHostThrowAnswersTheInternalErrorAndIsRecordedOnce(): void
+    /** W-256 (STDIO W-295): a host that throws gets one event, and the same exception propagates for the transport to answer. */
+    public function testHostThrowIsRecordedOnceAndRethrown(): void
     {
-        $this->host->throw = new \RuntimeException('boom /var/www');
+        $this->host->throw = new \RuntimeException('boom');
 
-        $response = $this->server()->handle($this->message('tools/call', ['name' => 'a']), $this->call, null, self::HTTP);
-
-        self::assertSame(JsonRpc::error(1, JsonRpc::INTERNAL_ERROR, 'Internal error: Handler error occurred'), $response);
-        self::assertStringNotContainsString('boom', wp_json_encode($response));
+        self::assertSame($this->host->throw, $this->thrownBy('tools/call', ['name' => 'a']));
         self::assertSame(
             ['component_type' => 'tool', 'tool_name' => 'a', 'status' => 'error', 'error_code' => JsonRpc::INTERNAL_ERROR, 'failure_reason' => 'Internal error: Handler error occurred'],
             \array_slice($this->only()['tags'], 7, null, true)
@@ -275,20 +272,18 @@ final class McpServerEventsTest extends TestCase
         $sink = new ObservingSink();
         $this->host->throw = new \RuntimeException('boom');
 
-        $this->server(sink: $sink)->handle($this->message('tools/call', ['name' => 'a']), $this->call, null, self::HTTP);
+        $this->thrownBy('tools/call', ['name' => 'a'], $sink);
 
         self::assertSame([$this->host->throw, 'record'], $sink->calls);
     }
 
-    /** A throwing `remember()` gives one `error` event (after the throwable) and the internal error, not a success event too. */
+    /** A throwing `remember()` gives one `error` event (after the throwable), not a success event too. */
     public function testAThrowingRememberRecordsExactlyOneErrorEvent(): void
     {
         $sink = new ObservingSink();
         $this->store->rememberThrow = new \RuntimeException('write failed');
 
-        $response = $this->server(sink: $sink)->handle($this->message('initialize', self::CLIENT_PARAMS), $this->call, null, self::HTTP);
-
-        self::assertSame(JsonRpc::error(1, JsonRpc::INTERNAL_ERROR, 'Internal error: Handler error occurred'), $response);
+        self::assertSame($this->store->rememberThrow, $this->thrownBy('initialize', self::CLIENT_PARAMS, $sink));
         self::assertSame([$this->store->rememberThrow, 'record'], $sink->calls);
         self::assertSame('error', $sink->tags[0]['status']);
     }
@@ -300,13 +295,7 @@ final class McpServerEventsTest extends TestCase
         $sink->observerThrow = new \DomainException('observer bug');
         $this->host->throw = new \RuntimeException('boom');
 
-        try {
-            $this->server(sink: $sink)->handle($this->message('tools/call', ['name' => 'a']), $this->call, null, self::HTTP);
-            self::fail('The observer exception must propagate.');
-        } catch (\DomainException $caught) {
-            self::assertSame($sink->observerThrow, $caught);
-        }
-
+        self::assertSame($sink->observerThrow, $this->thrownBy('tools/call', ['name' => 'a'], $sink));
         self::assertSame(['record'], $sink->calls);
     }
 
@@ -315,52 +304,50 @@ final class McpServerEventsTest extends TestCase
     {
         $this->host->throw = new \RuntimeException('boom');
 
-        $this->server()->handle($this->message('tools/call', ['name' => 'a', '_meta' => self::meta2026()]), $this->call, null, self::STDIO);
+        $this->thrownBy('tools/call', ['name' => 'a', '_meta' => self::meta2026()], null, self::STDIO);
 
         self::assertSame('2026-07-28', $this->only()['tags']['revision']);
     }
 
-    /** A host `tools()` throw answers the same error. */
-    public function testAThrowingToolListAnswersTheInternalError(): void
+    /** A host `tools()` throw is recorded and rethrown. */
+    public function testAThrowingToolListIsRecordedAndRethrown(): void
     {
         $this->host->listThrow = new \LogicException('visibility read failed');
 
-        $response = $this->server()->handle($this->message('tools/list'), $this->call, null, self::HTTP);
-
-        self::assertSame(JsonRpc::error(1, JsonRpc::INTERNAL_ERROR, 'Internal error: Handler error occurred'), $response);
+        self::assertSame($this->host->listThrow, $this->thrownBy('tools/list'));
         self::assertSame('error', $this->only()['tags']['status']);
     }
 
-    /** An init store that throws on recall answers the same error, with the request id and the throwable handed over. */
-    public function testAThrowingInitStoreAnswersTheInternalError(): void
+    /** An init store that throws on recall is recorded once with the throwable handed over first, and rethrown. */
+    public function testAThrowingInitStoreIsRecordedAndRethrown(): void
     {
         $sink = new ObservingSink();
         $this->store->recallThrow = new \RuntimeException('delete failed');
 
-        $response = $this->server(sink: $sink)->handle($this->message('tools/list'), $this->call, null, self::HTTP);
-
-        self::assertSame(JsonRpc::error(1, JsonRpc::INTERNAL_ERROR, 'Internal error: Handler error occurred'), $response);
+        self::assertSame($this->store->recallThrow, $this->thrownBy('tools/list', null, $sink));
         self::assertSame([$this->store->recallThrow, 'record'], $sink->calls);
     }
 
-    /** A host throw with no sink still answers the internal error. */
-    public function testAHostThrowWithoutASinkStillAnswers(): void
+    /** A host throw with no sink is rethrown. */
+    public function testAHostThrowWithoutASinkIsRethrown(): void
     {
         $this->host->throw = new \RuntimeException('boom');
 
-        $response = $this->server(withSink: false)->handle($this->message('tools/call', ['name' => 'a']), $this->call, null, self::HTTP);
-
-        self::assertSame(JsonRpc::INTERNAL_ERROR, $response['error']['code']);
+        self::assertSame($this->host->throw, $this->thrownBy('tools/call', ['name' => 'a'], null, self::HTTP, false));
     }
 
-    /** A throw while handling a notification answers nothing and records no event. */
-    public function testAHostThrowOnANotificationAnswersNothing(): void
+    /** A throw while handling a notification is rethrown and records no event. */
+    public function testAHostThrowOnANotificationRecordsNoEvent(): void
     {
         $this->store->recallThrow = new \RuntimeException('delete failed');
 
-        $response = $this->server()->handle(['jsonrpc' => '2.0', 'method' => 'tools/list'], $this->call, null, self::HTTP);
+        try {
+            $this->server()->handle(['jsonrpc' => '2.0', 'method' => 'tools/list'], $this->call, null, self::HTTP);
+            self::fail('The exception must propagate.');
+        } catch (\RuntimeException $caught) {
+            self::assertSame($this->store->recallThrow, $caught);
+        }
 
-        self::assertNull($response);
         self::assertSame([], $this->sink->events);
     }
 
@@ -490,6 +477,23 @@ final class McpServerEventsTest extends TestCase
         self::assertSame('tools/list', $this->only()['tags']['method']);
         self::assertNull(McpServerOptions::defaults()->eventSink());
         self::assertSame($this->sink, (new McpServerOptions(eventSink: $this->sink))->eventSink());
+    }
+
+    /**
+     * The exception `handle()` lets out for a request.
+     *
+     * @param null|array<string, mixed> $params
+     * @param array{transport: string}  $transport
+     */
+    private function thrownBy(string $method, ?array $params = null, ?McpEventSinkInterface $sink = null, array $transport = self::HTTP, bool $withSink = true): \Throwable
+    {
+        try {
+            $this->server(sink: $sink, withSink: $withSink)->handle($this->message($method, $params), $this->call, null, $transport);
+        } catch (\Throwable $caught) {
+            return $caught;
+        }
+
+        self::fail('The exception must propagate.');
     }
 
     /** @return array<string, mixed> */

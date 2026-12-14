@@ -10,9 +10,9 @@ namespace BitApps\AiKit\Mcp\Server;
  * runs (bad envelope, revision, headers, codec `validate()`, unknown method,
  * lifecycle) and not for a notification. Argument values are left out and argument
  * names that look sensitive are masked; `failure_reason` holds host text, so a host
- * that logs it redacts it. When the host throws, the server answers -32603 "Internal error:
- * Handler error occurred" with the request id, records the event, and sends no exception text to the client
- * (kit mode records the event and rethrows the same exception). A throw from the init store's `recall()` or `remember()`, from the codec's `validate()` or `projectResult()`, or from the codec's `decode()` (empty `method`, null id) now records one event too, though a plain refusal records none.
+ * that logs it redacts it. When the host throws, the server records the event and rethrows the same
+ * exception; `HttpTransport::forHost()` then answers -32603 "Internal error: Handler error occurred" with
+ * the message's id and no exception text, and a STDIO loop answers as it chooses. A throw from the init store's `recall()` or `remember()`, from the codec's `validate()` or `projectResult()`, or from the codec's `decode()` (empty `method`, null id) now records one event too, though a plain refusal records none.
  *
  * The tags follow the adapter's key order. The kit cannot know the exception class,
  * so it never records `error_type`. A refused projection records the kit's

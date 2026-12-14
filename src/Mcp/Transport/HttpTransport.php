@@ -404,7 +404,7 @@ final class HttpTransport
         $statuses = [];
 
         foreach ($decoded['messages'] as $message) {
-            $response = $this->server->handle($message, $call, $revision, $metadata);
+            $response = $this->handleOrAnswerThrow($message, $call, $revision, $metadata);
             $selected = $this->selectedRevision($revision);
             if (null !== $response) {
                 $responses[] = $response;
@@ -424,6 +424,23 @@ final class HttpTransport
         $body = [] === $responses ? null : ($decoded['batch'] ? $responses : $responses[0]);
 
         return new \WP_REST_Response($body, max($statuses));
+    }
+
+    /**
+     * The server's answer, or for a throw from the host the adapter's internal error with this message's id (nothing for a notification); the server has recorded the event.
+     *
+     * @param mixed                                                    $message
+     * @param array{transport: string, headers: array<string, string>} $metadata
+     *
+     * @return null|array<string, mixed>
+     */
+    private function handleOrAnswerThrow($message, ToolContext $call, ?string $revision, array $metadata): ?array
+    {
+        try {
+            return $this->server->handle($message, $call, $revision, $metadata);
+        } catch (\Throwable) {
+            return \is_array($message) && !\array_key_exists('id', $message) ? null : JsonRpc::error($message['id'] ?? null, JsonRpc::INTERNAL_ERROR, McpServer::HANDLER_ERROR);
+        }
     }
 
     /**

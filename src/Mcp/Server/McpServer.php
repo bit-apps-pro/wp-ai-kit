@@ -40,11 +40,11 @@ final class McpServer
 
     public const TRANSPORT_STDIO = 'stdio';
 
+    /** The message of the event recorded when the host throws, and of the answer a host transport gives. */
+    public const HANDLER_ERROR = 'Internal error: Handler error occurred';
+
     /** MCP error code for a resource that does not exist, used before 2026-07-28. */
     private const RESOURCE_NOT_FOUND = -32002;
-
-    /** The message of the event recorded when the host throws. */
-    private const HANDLER_ERROR = 'Internal error: Handler error occurred';
 
     /** The outcome of the last tools/call, for transports that map it to HTTP (step-up 403). */
     private ?array $lastToolFailure = null;
@@ -131,9 +131,9 @@ final class McpServer
      * With a `revisionSelector` in the options, the server picks the revision from
      * the message and the transport metadata, and `$revision` is not used.
      *
-     * In host mode a throw from the host or its init store is answered with -32603 "Internal error: Handler error
-     * occurred" (no exception text, the request id kept, nothing for a notification), after the event sink got
-     * the throwable through `McpHostFailureObserverInterface`; in kit mode the exception propagates.
+     * A throw from the host, its init store or codec propagates, after the request's one event is recorded as an
+     * error (in host mode the event sink gets the throwable first, through `McpHostFailureObserverInterface`);
+     * the transport answers it (`HttpTransport` with -32603 "Internal error: Handler error occurred").
      *
      * The 2026-07-28 header checks run only when the metadata names the HTTP transport
      * (`HttpTransport` passes it; the STDIO loop does not).
@@ -151,11 +151,11 @@ final class McpServer
         try {
             return $this->route($message, $call, $revision, $transport);
         } catch (\Throwable $error) {
-            if (null === $this->host || !\is_array($message)) {
-                throw $error;
+            if (null !== $this->host && \is_array($message)) {
+                $this->recordHostThrow($error, $message, $revision, $transport, $start);
             }
 
-            return $this->answerHostThrow($error, $message, $revision, $transport, $start);
+            throw $error;
         }
     }
 
@@ -416,28 +416,21 @@ final class McpServer
     }
 
     /**
-     * The internal error for a host throw: the event goes to the sink first, a notification gets no answer.
+     * Record the event of a request whose host threw, with the throwable handed to the sink first; a notification records none.
      *
      * @param array<string, mixed>                                       $message
      * @param array{transport?: string, headers?: array<string, string>} $transport
-     *
-     * @return null|array<string, mixed>
      */
-    private function answerHostThrow(\Throwable $error, array $message, ?string $revision, array $transport, float $start): ?array
+    private function recordHostThrow(\Throwable $error, array $message, ?string $revision, array $transport, float $start): void
     {
-        if (!\array_key_exists('id', $message)) {
-            return null;
-        }
-
-        $id = $message['id'];
-        $response = JsonRpc::error($id, JsonRpc::INTERNAL_ERROR, self::HANDLER_ERROR);
         $sink = $this->options->eventSink();
-        if (null !== $sink) {
-            $params = \is_array($message['params'] ?? null) ? $message['params'] : [];
-            $this->recordEvent($sink, (string) $message['method'], $id, $params, $this->routedRevision ?? $this->lastRevision ?? $revision ?? self::LATEST_PROTOCOL, $transport, $response, $start, $error);
+        if (null === $sink || !\array_key_exists('id', $message)) {
+            return;
         }
 
-        return $response;
+        $params = \is_array($message['params'] ?? null) ? $message['params'] : [];
+        $response = JsonRpc::error($message['id'], JsonRpc::INTERNAL_ERROR, self::HANDLER_ERROR);
+        $this->recordEvent($sink, (string) $message['method'], $message['id'], $params, $this->routedRevision ?? $this->lastRevision ?? $revision ?? self::LATEST_PROTOCOL, $transport, $response, $start, $error);
     }
 
     /**

@@ -165,6 +165,45 @@ final class HttpTransportHostTest extends TestCase
         self::assertSame('error', $sink->events[0]['status']);
     }
 
+    /** W-256: a host throw is answered by the transport with the adapter's internal error and the request id, one event, no exception text. */
+    public function testAHostThrowAnswersTheInternalErrorWithOneEvent(): void
+    {
+        $sink = new HostTransportSink();
+        $this->host->throw = new \RuntimeException('boom /var/www');
+        $transport = HttpTransport::forHost($this->context(), McpServer::forHost($this->context(), $this->host, new McpServerOptions(eventSink: $sink)), static fn (array $response): int => isset($response['error']) ? 500 : 200);
+
+        $response = $transport->handle($this->request('{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"x"}}'));
+
+        self::assertSame(500, $response->get_status());
+        self::assertSame(JsonRpc::error(7, JsonRpc::INTERNAL_ERROR, 'Internal error: Handler error occurred'), $response->get_data());
+        self::assertStringNotContainsString('boom', wp_json_encode($response->get_data()));
+        self::assertCount(1, $sink->events);
+        self::assertSame('error', $sink->events[0]['status']);
+    }
+
+    /** A host throw on a notification keeps the 202 with no body. */
+    public function testAHostThrowOnANotificationIs202(): void
+    {
+        $this->host->throw = new \RuntimeException('boom');
+
+        $response = $this->transport(static fn (): int => 500)->handle($this->request('{"jsonrpc":"2.0","method":"tools/call","params":{"name":"x"}}'));
+
+        self::assertSame(202, $response->get_status());
+        self::assertNull($response->get_data());
+    }
+
+    /** A host throw in one batch message answers that message with the error and the others as usual. */
+    public function testAHostThrowInABatchAnswersOnlyThatMessage(): void
+    {
+        $this->host->throw = new \RuntimeException('boom');
+
+        $response = $this->transport(static fn (array $response): int => isset($response['error']) ? 500 : 200)->handle($this->request('[{"jsonrpc":"2.0","id":1,"method":"ping"},{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"x"}}]'));
+
+        self::assertSame(500, $response->get_status());
+        self::assertSame([1, 2], array_column($response->get_data(), 'id'));
+        self::assertSame(JsonRpc::INTERNAL_ERROR, $response->get_data()[1]['error']['code']);
+    }
+
     /** @param callable(array<string, mixed>, ?string): int $statusFor */
     private function transport(callable $statusFor): HttpTransport
     {
@@ -193,6 +232,8 @@ final class HostTransportHost implements McpHostInterface
 {
     public ?McpCallScope $scope = null;
 
+    public ?\Throwable $throw = null;
+
     /** No tools. */
     public function tools(ToolContext $call): array
     {
@@ -202,6 +243,10 @@ final class HostTransportHost implements McpHostInterface
     /** Remember the scope and answer with an empty result. */
     public function call(string $name, array|object $arguments, McpCallScope $scope): McpHostReply
     {
+        if (null !== $this->throw) {
+            throw $this->throw;
+        }
+
         $this->scope = $scope;
 
         return McpHostReply::result(['content' => []]);
