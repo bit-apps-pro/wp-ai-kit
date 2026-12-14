@@ -34,6 +34,14 @@ final class McpServerHostTest extends TestCase
         $this->call = new ToolContext(ToolContext::CHANNEL_MCP, 3);
     }
 
+    /** Host mode without a codec answers an empty method with Method not found, not Invalid Request. */
+    public function testEmptyMethodIsMethodNotFoundWithoutACodec(): void
+    {
+        $response = $this->server->handle(['jsonrpc' => '2.0', 'id' => 4, 'method' => ''], $this->call);
+
+        self::assertSame(['jsonrpc' => '2.0', 'id' => 4, 'error' => ['code' => -32601, 'message' => 'Method not found: ']], $response);
+    }
+
     /** The host's tool arrays reach the wire byte for byte. */
     public function testToolsListSendsTheHostArraysAsGiven(): void
     {

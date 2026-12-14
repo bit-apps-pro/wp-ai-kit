@@ -21,6 +21,7 @@ interface McpHostCodecInterface
      *
      * Messages are arrays, except that an empty JSON object at `params._meta` `io.modelcontextprotocol/clientCapabilities`
      * stays a `\stdClass`, so the `RevisionSelector` can refuse a JSON `[]` there.
+     * An error reply may carry the request id as the fourth argument of `McpHostReply::error()`; without one it answers `null`.
      *
      * @return array<int|string, mixed>|McpHostReply an error reply only
      */

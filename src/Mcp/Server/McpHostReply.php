@@ -11,7 +11,7 @@ final class McpHostReply
      * @param null|array<string, mixed>                           $result
      * @param null|array{code: int, message: string, data: mixed} $error
      */
-    private function __construct(private ?array $result, private ?array $error, private mixed $requestId = null) {}
+    private function __construct(private ?array $result, private ?array $error, private int|string|null $requestId = null) {}
 
     /**
      * A finished result, sent as given.
@@ -23,8 +23,8 @@ final class McpHostReply
         return new self($result, null);
     }
 
-    /** A JSON-RPC error; `data` is left out when null; `$requestId` is what a codec refusal answers with. */
-    public static function error(int $code, string $message, mixed $data = null, mixed $requestId = null): self
+    /** A JSON-RPC error; `data` is left out when null; `$requestId` is what a `decode()` refusal answers with. */
+    public static function error(int $code, string $message, mixed $data = null, int|string|null $requestId = null): self
     {
         return new self(null, ['code' => $code, 'message' => $message, 'data' => $data], $requestId);
     }

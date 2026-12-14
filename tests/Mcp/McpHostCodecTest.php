@@ -161,30 +161,24 @@ final class McpHostCodecTest extends TestCase
         $this->codec->decoded = McpHostReply::error(JsonRpc::INVALID_REQUEST, 'Invalid Request');
         $withoutId = $this->transport->handle($this->request('{}'));
 
+        $this->codec->decoded = McpHostReply::error(JsonRpc::INVALID_REQUEST, 'Invalid Request', null, 'a');
+        $stringId = $this->transport->handle($this->request('{}'));
+
         self::assertSame(7, $withId->get_data()['id']);
+        self::assertSame('a', $stringId->get_data()['id']);
         self::assertArrayHasKey('id', $withoutId->get_data());
         self::assertNull($withoutId->get_data()['id']);
     }
 
-    /** An empty method in host mode reaches the host codec's validate() and its refusal is sent with the id. */
-    public function testEmptyMethodReachesTheHostCodec(): void
+    /** An empty method in host mode is Method not found with the request id; the host codec is not asked. */
+    public function testEmptyMethodIsMethodNotFoundWithoutValidation(): void
     {
         $this->codec->refusal = McpHostReply::error(JsonRpc::INVALID_REQUEST, 'Invalid Request: method');
 
         $response = $this->server->handle(['jsonrpc' => '2.0', 'id' => 9, 'method' => ''], $this->call());
 
-        self::assertSame([['', [], McpServer::LATEST_PROTOCOL]], $this->codec->validateCalls);
-        self::assertSame(9, $response['id']);
-        self::assertSame('Invalid Request: method', $response['error']['message']);
-    }
-
-    /** An empty method that the host codec accepts is an unknown method. */
-    public function testEmptyMethodTheCodecAcceptsIsMethodNotFound(): void
-    {
-        $response = $this->server->handle(['jsonrpc' => '2.0', 'id' => 9, 'method' => ''], $this->call());
-
-        self::assertSame(JsonRpc::METHOD_NOT_FOUND, $response['error']['code']);
-        self::assertSame(9, $response['id']);
+        self::assertSame(['jsonrpc' => '2.0', 'id' => 9, 'error' => ['code' => JsonRpc::METHOD_NOT_FOUND, 'message' => 'Method not found: ']], $response);
+        self::assertSame([], $this->codec->validateCalls);
     }
 
     /** validate() runs once per request, before routing, with the method, params and revision. */
