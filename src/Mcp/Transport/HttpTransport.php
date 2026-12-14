@@ -6,7 +6,9 @@ use BitApps\AiKit\Mcp\Auth\BearerGrant;
 use BitApps\AiKit\Mcp\Auth\BearerResolverInterface;
 use BitApps\AiKit\Mcp\Auth\WwwAuthenticate;
 use BitApps\AiKit\Mcp\Server\JsonRpc;
+use BitApps\AiKit\Mcp\Server\McpHostReply;
 use BitApps\AiKit\Mcp\Server\McpServer;
+use BitApps\AiKit\Mcp\Server\RevisionSelector;
 use BitApps\AiKit\PluginContext;
 use BitApps\AiKit\Tools\ToolContext;
 
@@ -30,6 +32,12 @@ final class HttpTransport
 
     public const ORIGIN_FILTER = 'bitapps_ai_allowed_origins';
 
+    /** Request headers passed to the server as transport metadata. */
+    private const METADATA_HEADERS = ['mcp-protocol-version', 'mcp-method', 'mcp-name'];
+
+    /** The lowest status of a refused notification. */
+    private const REFUSED_NOTIFICATION_STATUS = 400;
+
     /** @var BearerResolverInterface[] */
     private array $resolvers;
 
@@ -39,6 +47,9 @@ final class HttpTransport
 
     /** @var callable(): bool */
     private $personalDataAllowed;
+
+    /** @var null|\Closure(array<string, mixed>, ?string): int set in host mode only */
+    private ?\Closure $statusFor = null;
 
     /**
      * @param BearerResolverInterface[] $resolvers
@@ -56,9 +67,35 @@ final class HttpTransport
         $this->personalDataAllowed = $personalDataAllowed ?? static fn () => false;
     }
 
+    /**
+     * A transport for a host plugin that owns authentication, headers and routing.
+     *
+     * It builds the caller from the user WordPress already resolved, checks no
+     * Origin or content type, sets no header and takes every status from
+     * `$statusFor(jsonRpcResponse, revision)`; a batch gets its highest status.
+     * The revision is the one the server's revision selector chose for the message
+     * (null when the server selected none), else the `MCP-Protocol-Version` header.
+     * Notifications answer 202 with no body; a refused one answers with no body and
+     * at least 400. The route is the host's to register.
+     * When the server options carry a host codec, its `decode()` reads the body.
+     *
+     * @param callable(array<string, mixed>, ?string): int $statusFor
+     */
+    public static function forHost(PluginContext $context, McpServer $server, callable $statusFor): self
+    {
+        $transport = new self($context, $server);
+        $transport->statusFor = \Closure::fromCallable($statusFor);
+
+        return $transport;
+    }
+
     /** Called on rest_api_init. */
     public function registerRoutes(): void
     {
+        if (null !== $this->statusFor) {
+            throw new \LogicException('A host-mode transport has no kit route: the host registers its own.');
+        }
+
         self::registerLazily($this->context->restNamespace(), fn (): self => $this);
     }
 
@@ -155,50 +192,25 @@ final class HttpTransport
      */
     public function handle($request)
     {
+        $options = $this->server->options();
         $version = (string) $request->get_header('mcp-protocol-version');
-        if ('' !== $version && !McpServer::supports($version)) {
-            return new \WP_REST_Response(JsonRpc::error(null, JsonRpc::INVALID_REQUEST, "Unsupported MCP-Protocol-Version: {$version}"), 400);
+        if ('' !== $version && !$options->supports($version) && null === $options->revisionSelector()) {
+            return $this->refusal(JsonRpc::error(null, JsonRpc::INVALID_REQUEST, "Unsupported MCP-Protocol-Version: {$version}"), $version);
         }
 
-        $decoded = JsonRpc::decode((string) $request->get_body());
+        $revision = '' === $version ? null : $version;
+        $decoded = $this->decode((string) $request->get_body(), $revision, self::metadata($request));
         if (!$decoded['ok']) {
-            return new \WP_REST_Response($decoded['error'], 400);
+            return $this->refusal($decoded['error'], $revision);
         }
 
-        if ($decoded['batch'] && !McpServer::allowsBatches($version)) {
-            return new \WP_REST_Response(JsonRpc::error(null, JsonRpc::INVALID_REQUEST, 'JSON-RPC batches are not supported in this protocol version.'), 400);
+        if ($decoded['batch'] && !$options->allowsBatches($version)) {
+            return $this->refusal(JsonRpc::error(null, JsonRpc::INVALID_REQUEST, $options->batchRefusedMessage()), $revision);
         }
 
-        $call = $this->toolContext($request);
-        $responses = [];
-        $stepUp = null;
-
-        foreach ($decoded['messages'] as $message) {
-            $response = $this->server->handle($message, $call);
-            if (null !== $response) {
-                $responses[] = $response;
-            }
-
-            $failure = $this->server->lastToolFailure();
-            if (!$decoded['batch'] && null !== $failure && 'insufficient_scope' === $failure['code'] && null !== $this->grant) {
-                $stepUp = $failure['scope'];
-            }
-        }
-
-        if ([] === $responses) {
-            return new \WP_REST_Response(null, 202);
-        }
-
-        $rest = new \WP_REST_Response($decoded['batch'] ? $responses : $responses[0], 200);
-        // Core decides its no-cache headers before a bearer token signs the user in.
-        $rest->header('Cache-Control', 'no-store');
-
-        if (null !== $stepUp) {
-            $rest->set_status(403);
-            $rest->header('WWW-Authenticate', WwwAuthenticate::bearer($this->metadataUrl(), $stepUp, 'insufficient_scope', 'This connection needs the "' . $stepUp . '" scope.'));
-        }
-
-        return $rest;
+        return null === $this->statusFor
+            ? $this->respond($request, $decoded)
+            : $this->respondAsHost($decoded, $revision, self::metadata($request));
     }
 
     /** @return \WP_REST_Response */
@@ -243,6 +255,72 @@ final class HttpTransport
         return rest_url($this->context->restNamespace() . self::ROUTE);
     }
 
+    /**
+     * The body as messages: through the host codec in host mode when the server has one, else the kit decoder.
+     *
+     * @param array{transport: string, headers: array<string, string>} $transport
+     *
+     * @return array{ok: bool, batch: bool, messages: array<int, mixed>, error: ?array<string, mixed>}
+     */
+    private function decode(string $body, ?string $revision, array $transport): array
+    {
+        $codec = null === $this->statusFor ? null : $this->server->options()->codec();
+        if (null === $codec) {
+            return $this->kitDecode($body);
+        }
+
+        try {
+            $decoded = $codec->decode($body);
+        } catch (\Throwable $error) {
+            return ['ok' => false, 'batch' => false, 'messages' => [], 'error' => $this->server->answerDecodeThrow($error, $transport, $revision)];
+        }
+
+        if ($decoded instanceof McpHostReply) {
+            return ['ok' => false, 'batch' => false, 'messages' => [], 'error' => $decoded->decodeRefusalResponse()];
+        }
+
+        if ([] === $decoded) {
+            return ['ok' => false, 'batch' => false, 'messages' => [], 'error' => JsonRpc::error(null, JsonRpc::INVALID_REQUEST, 'Invalid Request')];
+        }
+
+        return JsonRpc::frame($decoded, str_starts_with(ltrim($body), '['));
+    }
+
+    /**
+     * The kit decoder's result; with a revision selector, empty object capabilities stay `\stdClass` as the codec contract asks.
+     *
+     * @return array{ok: bool, batch: bool, messages: array<int, mixed>, error: ?array<string, mixed>}
+     */
+    private function kitDecode(string $body): array
+    {
+        $decoded = JsonRpc::decode($body);
+        if (!$decoded['ok'] || null === $this->server->options()->revisionSelector()) {
+            return $decoded;
+        }
+
+        return ['messages' => RevisionSelector::keepEmptyCapabilities($decoded['messages'], $body)] + $decoded;
+    }
+
+    /**
+     * What the server may read about this request besides its body.
+     *
+     * @param \WP_REST_Request $request
+     *
+     * @return array{transport: string, headers: array<string, string>}
+     */
+    private static function metadata($request): array
+    {
+        $headers = [];
+        foreach (self::METADATA_HEADERS as $name) {
+            $value = $request->get_header($name);
+            if (null !== $value) {
+                $headers[$name] = (string) $value;
+            }
+        }
+
+        return [McpServer::METADATA_TRANSPORT => McpServer::TRANSPORT_HTTP, McpServer::METADATA_HEADERS => $headers];
+    }
+
     /** @param \WP_REST_Request $request */
     private function toolContext($request): ToolContext
     {
@@ -270,6 +348,121 @@ final class HttpTransport
             false,
             (bool) ($this->personalDataAllowed)()
         );
+    }
+
+    /**
+     * The kit's own answer: Bearer step-up, `Cache-Control` and status 200.
+     *
+     * @param \WP_REST_Request                          $request
+     * @param array{batch: bool, messages: list<mixed>} $decoded
+     */
+    private function respond($request, array $decoded): \WP_REST_Response
+    {
+        $call = $this->toolContext($request);
+        $metadata = self::metadata($request);
+        $responses = [];
+        $stepUp = null;
+
+        foreach ($decoded['messages'] as $message) {
+            $response = $this->server->handle($message, $call, null, $metadata);
+            if (null !== $response) {
+                $responses[] = $response;
+            }
+
+            $failure = $this->server->lastToolFailure();
+            if (!$decoded['batch'] && null !== $failure && 'insufficient_scope' === $failure['code'] && null !== $this->grant) {
+                $stepUp = $failure['scope'];
+            }
+        }
+
+        if ([] === $responses) {
+            return new \WP_REST_Response(null, 202);
+        }
+
+        $rest = new \WP_REST_Response($decoded['batch'] ? $responses : $responses[0], 200);
+        // Core decides its no-cache headers before a bearer token signs the user in.
+        $rest->header('Cache-Control', 'no-store');
+
+        if (null !== $stepUp) {
+            $rest->set_status(403);
+            $rest->header('WWW-Authenticate', WwwAuthenticate::bearer($this->metadataUrl(), $stepUp, 'insufficient_scope', 'This connection needs the "' . $stepUp . '" scope.'));
+        }
+
+        return $rest;
+    }
+
+    /**
+     * The host's answer: body and status only, no header.
+     *
+     * @param array{batch: bool, messages: list<mixed>}                $decoded
+     * @param array{transport: string, headers: array<string, string>} $metadata
+     */
+    private function respondAsHost(array $decoded, ?string $revision, array $metadata): \WP_REST_Response
+    {
+        $call = ToolContext::forCurrentUser(ToolContext::CHANNEL_MCP);
+        $responses = [];
+        $statuses = [];
+
+        foreach ($decoded['messages'] as $message) {
+            $response = $this->handleOrAnswerThrow($message, $call, $revision, $metadata);
+            $selected = $this->selectedRevision($revision);
+            if (null !== $response) {
+                $responses[] = $response;
+                $statuses[] = $this->statusOf($response, $selected);
+            }
+
+            $refused = $this->server->lastRefusedNotification();
+            if (null !== $refused) {
+                $statuses[] = max(self::REFUSED_NOTIFICATION_STATUS, $this->statusOf($refused, $selected));
+            }
+        }
+
+        if ([] === $statuses) {
+            return new \WP_REST_Response(null, 202);
+        }
+
+        $body = [] === $responses ? null : ($decoded['batch'] ? $responses : $responses[0]);
+
+        return new \WP_REST_Response($body, max($statuses));
+    }
+
+    /**
+     * The server's answer, or for a throw from the host the adapter's internal error with this message's id (nothing for a notification); the server has recorded the event.
+     *
+     * @param mixed                                                    $message
+     * @param array{transport: string, headers: array<string, string>} $metadata
+     *
+     * @return null|array<string, mixed>
+     */
+    private function handleOrAnswerThrow($message, ToolContext $call, ?string $revision, array $metadata): ?array
+    {
+        try {
+            return $this->server->handle($message, $call, $revision, $metadata);
+        } catch (\Throwable) {
+            return \is_array($message) && !\array_key_exists('id', $message) ? null : JsonRpc::error($message['id'] ?? null, JsonRpc::INTERNAL_ERROR, McpServer::HANDLER_ERROR);
+        }
+    }
+
+    /**
+     * A pre-dispatch refusal: 400 in kit mode, the host's status in host mode.
+     *
+     * @param array<string, mixed> $error
+     */
+    private function refusal(array $error, ?string $revision): \WP_REST_Response
+    {
+        return new \WP_REST_Response($error, null === $this->statusFor ? 400 : $this->statusOf($error, $revision));
+    }
+
+    /** The revision the server selected for the last message, or the header revision when it selects none. */
+    private function selectedRevision(?string $headerRevision): ?string
+    {
+        return null === $this->server->options()->revisionSelector() ? $headerRevision : $this->server->lastRevision();
+    }
+
+    /** @param array<string, mixed> $response */
+    private function statusOf(array $response, ?string $revision): int
+    {
+        return ($this->statusFor)($response, $revision);
     }
 
     private function metadataUrl(): ?string

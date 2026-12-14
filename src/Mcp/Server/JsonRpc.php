@@ -20,6 +20,8 @@ final class JsonRpc
     /**
      * Decode a request body into one message or a batch.
      *
+     * @internal
+     *
      * @return array{ok: bool, batch: bool, messages: array<int, array<string, mixed>>, error: ?array<string, mixed>}
      */
     /** Messages accepted in one batch. */
@@ -65,7 +67,18 @@ final class JsonRpc
         }
 
         // A batch is a JSON array; an object with keys "0", "1" decodes the same in PHP, so look at the text.
-        $isBatch = str_starts_with(ltrim($body), '[');
+        return self::frame($decoded, str_starts_with(ltrim($body), '['));
+    }
+
+    /**
+     * Frame an already decoded body as one message or a batch.
+     *
+     * @param array<int|string, mixed> $decoded
+     *
+     * @return array{ok: bool, batch: bool, messages: array<int, mixed>, error: ?array<string, mixed>}
+     */
+    public static function frame(array $decoded, bool $isBatch): array
+    {
         if ($isBatch && \count($decoded) > self::MAX_BATCH) {
             return ['ok' => false, 'batch' => true, 'messages' => [], 'error' => self::error(null, self::INVALID_REQUEST, 'At most ' . self::MAX_BATCH . ' messages per batch.')];
         }
